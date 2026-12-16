@@ -13,3 +13,45 @@
 - 不做划线和笔记（M5）、查词翻译（M6/M8），只留好挂载点。
 - 段落元素的文字内容不得改动（见 contracts「文章 HTML」），否则标注偏移会错。
 - 按钮不小于 44×44 px；不做只能靠悬停触发的功能；不用重动画。
+
+## 分阶段
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| 一 | 导入（最小版）、书架、目录、阅读、缩放、字号、主题、进度、广告页看图 | 完成 |
+| 二 | Tab 原版对照和段落高亮、缩放拖动、点原版跳文章、段落复制、图片放大、书签 | 未做 |
+| 三 | 分页模式、行距字体等排版设置（含单期）、顶栏自动淡出、F1、跟随系统主题、低内存关动画、左右分屏 | 未做 |
+
+## 文件
+| 文件 | 内容 |
+|---|---|
+| `Reader.svelte` | 页面切换、设置、导入、快捷键 |
+| `Shelf` `Toc` `ArticleView` `PageViewer` `TopBar` `.svelte` | 各视图 |
+| `VirtualList.svelte` + `virtual.ts` | 变高虚拟滚动（书架、目录） |
+| `api.ts` / `types.ts` | 命令封装；类型按契约手写 |
+| `settings.ts` / `progress.ts` | 纯逻辑，有测试 |
+| `mock.ts` | 开发用假数据，内容全部编造，发布版不打包 |
+
+接线在 `app/src-tauri/src/`：`lib.rs`（资料库、asset 放行、单实例）、`commands.rs`、`import.rs`（importer → layout → library，解析和排版时不持资料库锁）。
+
+## 命令
+| 命令 | 用途 |
+|---|---|
+| `get_settings` `set_setting` | `ui.zoom` `ui.theme` `ui.day_theme` `reader.font_size` `reader.last_read_marker` |
+| `list_issues` `get_toc` `get_article` | 书架、目录、文章和进度 |
+| `save_progress` `last_read` | 上次读到这里、继续阅读 |
+| `import_pdfs`（事件 `import_progress`） | 依次导入 |
+
+资料库固定在「文档\读报资料库」。asset 协议只放行其中的 `报纸/`。
+
+## 快捷键
+Ctrl + 加号 / 减号 / 0：界面缩放；Ctrl + 滚轮：正文字号。
+
+## 开发和测试
+```powershell
+cd app; npm test
+```
+```powershell
+cargo test -q -p duibao --release
+```
+- 在普通浏览器打开 `npm run dev` 的地址会用假数据。浏览器里不模拟界面缩放，要看 115% 的效果就把窗口按比例缩小。
+- 调试版认两个环境变量：`DUIBAO_LIBRARY`（换资料库目录）、`DUIBAO_PDFIUM_DIR`（换 pdfium.dll 目录）。

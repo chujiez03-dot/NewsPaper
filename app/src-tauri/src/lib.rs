@@ -1,7 +1,104 @@
 //! 只做接线：把各模块接到界面。
 
+mod commands;
+mod import;
+
+use duibao_library::Library;
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
+use tauri::{App, Manager};
+
+/// 资料库里放报纸文件的子目录；界面只能读到这里面的文件。
+const ASSET_SUBDIR: &str = "报纸";
+
+pub(crate) struct AppState {
+    /// 打开失败时保存原因，由命令报给界面，不让程序崩溃。
+    pub library: Result<Mutex<Library>, String>,
+    /// 同一时间只跑一个导入，控制内存。
+    pub importing: Mutex<()>,
+    pub pdfium_dirs: Vec<PathBuf>,
+}
+
+/// 持锁期间出过 panic 也继续用：数据库事务已经自己回滚。
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// 开发和测试时可以用环境变量换目录；发布版不认。
+fn dev_override(name: &str) -> Option<PathBuf> {
+    if cfg!(debug_assertions) {
+        std::env::var_os(name).map(PathBuf::from)
+    } else {
+        None
+    }
+}
+
+/// pdfium.dll 的查找位置。
+fn pdfium_dirs(app: &App) -> Vec<PathBuf> {
+    if let Some(dir) = dev_override("DUIBAO_PDFIUM_DIR") {
+        return vec![dir];
+    }
+    let mut dirs = Vec::new();
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        dirs.push(dir.to_path_buf());
+    }
+    if let Ok(dir) = app.path().resource_dir() {
+        dirs.push(dir);
+    }
+    if cfg!(debug_assertions) {
+        dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../crates/importer/pdfium"));
+    }
+    dirs
+}
+
+fn open_library(app: &App) -> Result<Library, String> {
+    let root = match dev_override("DUIBAO_LIBRARY") {
+        Some(root) => root,
+        None => app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("找不到「文档」文件夹：{e}"))?
+            .join("读报资料库"),
+    };
+    let library = Library::open(&root).map_err(|e| format!("打不开资料库：{e}"))?;
+    let assets = root.join(ASSET_SUBDIR);
+    std::fs::create_dir_all(&assets).map_err(|e| format!("打不开资料库：{e}"))?;
+    app.asset_protocol_scope()
+        .allow_directory(&assets, true)
+        .map_err(|e| format!("无法读取资料库图片：{e}"))?;
+    Ok(library)
+}
+
 pub fn run() {
     tauri::Builder::default()
+        // 必须最先注册：同一资料库只能开一个实例
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            app.manage(AppState {
+                library: open_library(app).map(Mutex::new),
+                importing: Mutex::new(()),
+                pdfium_dirs: pdfium_dirs(app),
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_settings,
+            commands::set_setting,
+            commands::list_issues,
+            commands::get_toc,
+            commands::get_article,
+            commands::save_progress,
+            commands::last_read,
+            commands::import_pdfs,
+        ])
         .run(tauri::generate_context!())
         .expect("启动读报失败");
 }

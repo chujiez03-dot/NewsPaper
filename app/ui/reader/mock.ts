@@ -1,0 +1,179 @@
+// 开发专用假数据：内容全部是编造的，不取自任何报纸。只在普通浏览器里用。
+
+import type { ArticleEntry, Figure, IssueView, Paragraph, TocSection } from "./types.ts";
+
+const SENTENCES = [
+  "The ferry company said it would add two morning sailings once the new pier opens.",
+  "Residents near the harbor had asked for quieter engines and earlier notice of delays.",
+  "A small bakery by the ticket office now opens before dawn to serve the first riders.",
+  "Town officials expect the trial to run through the spring and will count passengers weekly.",
+  "Some shop owners worry that parking will be harder to find on market days.",
+  "Others argue that visitors who arrive on foot tend to stay longer and look around.",
+];
+
+const TITLES = [
+  "Harbor Town Tries a Car-Free Weekend",
+  "Library Lends Out Telescopes, and the Waiting List Grows",
+  "Why the Village Clock Now Runs on Sunlight",
+  "A School Garden Feeds Its Own Lunchroom",
+  "Night Buses Return to the Hillside Routes",
+];
+
+const SECTIONS = ["Local News", "Science Corner", "Weekend"];
+
+const settings: Record<string, unknown> = {};
+const progress = new Map<number, { pid: string | null; fraction: number; finished: boolean }>();
+let latest: number | null = null;
+
+function image(label: string, width: number, height: number): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#d8d2c4"/><text x="50%" y="50%" font-size="${width / 10}" text-anchor="middle" fill="#444">${label}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+export function fileSrc(path: string): string {
+  if (path.startsWith("页面/")) return image(path.slice(3).split(".")[0], 900, 1600);
+  return image("示意图", 900, 560);
+}
+
+const issues: IssueView[] = Array.from({ length: 300 }, (_, i) => ({
+  id: i + 1,
+  paper: "示例日报",
+  date: new Date(Date.UTC(2030, 0, 1) - i * 86_400_000).toISOString().slice(0, 10),
+  weekend: false,
+  article_count: 42,
+  finished_count: i % 5,
+  cover_path: "页面/封面.thumb.webp",
+}));
+
+function entry(issueId: number, n: number): ArticleEntry {
+  const id = issueId * 1000 + n;
+  const p = progress.get(id);
+  return {
+    id,
+    issue_id: issueId,
+    title: `${TITLES[n % TITLES.length]} (${n + 1})`,
+    subtitle: n % 3 ? SENTENCES[n % SENTENCES.length] : null,
+    page_label: `A${1 + (n % 8)}`,
+    section: SECTIONS[Math.floor(n / 14)],
+    word_count: 300 + n * 17,
+    confidence: n % 9 === 4 ? 0.5 : 0.95,
+    finished: p?.finished ?? false,
+    fraction: p?.fraction ?? 0,
+  };
+}
+
+function sections(issueId: number): TocSection[] {
+  return SECTIONS.map((name, s) => ({
+    name,
+    articles: Array.from({ length: 14 }, (_, i) => entry(issueId, s * 14 + i)),
+  }));
+}
+
+function article(id: number) {
+  const issueId = Math.floor(id / 1000);
+  const e = entry(issueId, id % 1000);
+  const paragraphs: Paragraph[] = Array.from({ length: 16 }, (_, i) => ({
+    id: `p${i + 1}`,
+    kind: i === 6 ? "subhead" : i === 10 ? "list_item" : "body",
+    text:
+      i === 6
+        ? "What Happens Next"
+        : Array.from({ length: 4 }, (_, j) => SENTENCES[(i + j) % SENTENCES.length]).join(" "),
+  }));
+  const figure = (fid: string, after: string | null): Figure => ({
+    id: fid,
+    after_paragraph: after,
+    path: `图片/${fid}.webp`,
+    width_px: 900,
+    height_px: 560,
+    caption: "An illustration made for testing.",
+    credit: "Mock",
+  });
+  return {
+    record: {
+      id,
+      issue_id: issueId,
+      article: {
+        issue_date: issues[issueId - 1].date,
+        page_label: e.page_label,
+        section: e.section,
+        title: e.title,
+        subtitle: e.subtitle,
+        authors: ["Sample Writer"],
+        paragraphs,
+        figures: [figure("f1", null), figure("f2", "p8")],
+        word_count: e.word_count,
+        confidence: e.confidence,
+      },
+    },
+    issue_dir: "",
+    progress: progress.get(id) ?? null,
+  };
+}
+
+function toc(issueId: number) {
+  const kinds = ["news", "news", "news", "ad", "data", "news", "ad", "news"] as const;
+  return {
+    toc: {
+      issue: issues[issueId - 1],
+      whats_news: SENTENCES.slice(0, 3),
+      sections: sections(issueId),
+      pages: kinds.map((kind, i) => ({
+        label: `A${i + 1}`,
+        kind,
+        thumbnail_path: `页面/A${i + 1}.thumb.webp`,
+        image_path: `页面/A${i + 1}.webp`,
+      })),
+    },
+    issue_dir: "",
+  };
+}
+
+export async function call(command: string, args: Record<string, unknown>): Promise<unknown> {
+  switch (command) {
+    case "get_settings":
+      return { ...settings };
+    case "set_setting":
+      settings[args.key as string] = args.value;
+      return;
+    case "list_issues":
+      return issues;
+    case "get_toc":
+      return toc(args.issueId as number);
+    case "get_article":
+      return article(args.articleId as number);
+    case "save_progress": {
+      const { articleId, pid, fraction, finished } = args as {
+        articleId: number;
+        pid: string | null;
+        fraction: number;
+        finished: boolean;
+      };
+      progress.set(articleId, { pid, fraction, finished });
+      latest = articleId;
+      return;
+    }
+    case "last_read": {
+      if (latest === null) return null;
+      const a = article(latest);
+      if (args.issueId != null && args.issueId !== a.record.issue_id) return null;
+      return {
+        article_id: latest,
+        issue_id: a.record.issue_id,
+        title: a.record.article.title,
+        date: a.record.article.issue_date,
+      };
+    }
+    case "import_pdfs":
+      return [
+        {
+          file: "示例.pdf",
+          status: "failed",
+          issue_id: null,
+          message: "缺少 pdfium.dll，请先运行 fetch-pdfium.ps1",
+        },
+      ];
+    default:
+      throw new Error(`假数据没有这个命令：${command}`);
+  }
+}

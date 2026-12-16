@@ -11,4 +11,15 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+duibao-contracts = { path = "../../crates/contracts" }
+duibao-importer = { path = "../../crates/importer" }
+duibao-layout = { path = "../../crates/layout" }
+duibao-library = { path = "../../crates/library" }
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+
+[dev-dependencies]
+tempfile = "3"

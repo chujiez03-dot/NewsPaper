@@ -1,0 +1,81 @@
+/* 四种主题。对比度按 WCAG AA。 */
+:root,
+:root[data-theme="light"] {
+  --bg: #ffffff;
+  --panel: #f1f1ef;
+  --fg: #1c1c1c;
+  --muted: #55585c;
+  --line: #c9c9c5;
+  --accent: #0b57a4;
+  --warn: #8a5e00;
+  color-scheme: light;
+}
+:root[data-theme="sepia"] {
+  --bg: #f6ecd4;
+  --panel: #ecdfc0;
+  --fg: #2e2618;
+  --muted: #5d5039;
+  --line: #c9b791;
+  --accent: #7a3f07;
+  --warn: #7d5200;
+}
+:root[data-theme="dark"] {
+  --bg: #1d1f22;
+  --panel: #292c30;
+  --fg: #dcdcda;
+  --muted: #a8acb1;
+  --line: #464a50;
+  --accent: #8cbcf0;
+  --warn: #e0b04a;
+  color-scheme: dark;
+}
+:root[data-theme="black"] {
+  --bg: #000000;
+  --panel: #0e0e0e;
+  --fg: #ffffff;
+  --muted: #c4c4c4;
+  --line: #6a6a6a;
+  --accent: #ffd84d;
+  --warn: #ffb000;
+  color-scheme: dark;
+}
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 18px;
+  overflow: hidden;
+}
+button,
+select {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 14px;
+  font: inherit;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+button.primary {
+  border: 2px solid var(--accent);
+  color: var(--accent);
+  font-weight: bold;
+}
