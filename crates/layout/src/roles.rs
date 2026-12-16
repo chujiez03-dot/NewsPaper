@@ -88,6 +88,45 @@ pub(crate) fn profile(pages: &[PageLines]) -> Profile {
     }
 }
 
+/// 一版自己的字号、字体和栏宽分布。
+pub(crate) struct PageType {
+    /// 本版最常见的正文字号
+    pub size: f32,
+    /// 正文行最常见的宽度
+    pub column: f32,
+    /// 占本版正文四分之一以上的字体族
+    main: HashSet<String>,
+}
+
+impl PageType {
+    pub fn new<'a>(body: impl Iterator<Item = &'a Line>, p: &Profile) -> Self {
+        let mut sizes: HashMap<i32, usize> = HashMap::new();
+        let mut widths: HashMap<i32, usize> = HashMap::new();
+        let mut faces: HashMap<&str, usize> = HashMap::new();
+        for l in body {
+            let n = l.text.len();
+            *sizes.entry((l.size * 10.0).round() as i32).or_default() += n;
+            *widths.entry((l.bx.w() / 2.0).round() as i32).or_default() += 1;
+            *faces.entry(l.family()).or_default() += n;
+        }
+        let total: usize = faces.values().sum();
+        let mode = |m: HashMap<i32, usize>| m.into_iter().max_by_key(|e| (e.1, e.0)).map(|e| e.0);
+        PageType {
+            size: mode(sizes).map_or(p.body_size, |s| s as f32 / 10.0),
+            column: mode(widths).map_or(0.0, |w| w as f32 * 2.0),
+            main: faces
+                .into_iter()
+                .filter(|(_, n)| n * 4 >= total)
+                .map(|(f, _)| f.to_string())
+                .collect(),
+        }
+    }
+
+    pub fn is_main(&self, l: &Line) -> bool {
+        self.main.contains(l.family())
+    }
+}
+
 pub(crate) fn body_sized(size: f32, body: f32) -> bool {
     size > body - 0.45 && size < body + 1.35
 }

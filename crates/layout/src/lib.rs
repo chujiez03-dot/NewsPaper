@@ -69,7 +69,7 @@ pub fn analyze(meta: &IssueMeta, pages: &[PageDocument], cropper: &mut dyn Cropp
         .copied()
         .filter(|p| p.kind == PageKind::News)
         .collect();
-    let page_lines: Vec<lines::PageLines> = news.iter().map(|p| lines::build(p)).collect();
+    let mut page_lines: Vec<lines::PageLines> = news.iter().map(|p| lines::build(p)).collect();
     let profile = roles::profile(&page_lines);
     let dict = text::Dict::new(
         page_lines
@@ -83,7 +83,7 @@ pub fn analyze(meta: &IssueMeta, pages: &[PageDocument], cropper: &mut dyn Cropp
     let mut whats_news = Vec::new();
     let mut banners: HashMap<usize, String> = HashMap::new();
     let mut parts = Vec::new();
-    for (i, (page, pl)) in news.iter().zip(&page_lines).enumerate() {
+    for (i, (page, pl)) in news.iter().zip(&mut page_lines).enumerate() {
         let images = figures::merge(page.images.iter().map(|r| Bx::from_rect(&r.rect)).collect());
         let mut layout = columns::layout(i, page, pl, &profile, &images);
         stats.body_lines += layout.body_lines;

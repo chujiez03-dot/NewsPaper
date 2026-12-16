@@ -3,7 +3,7 @@
 use crate::figures::Fig;
 use crate::geom::Bx;
 use crate::lines::{Line, PageLines};
-use crate::roles::{Profile, Role, body_sized, bound, role, stacks};
+use crate::roles::{PageType, Profile, Role, body_sized, bound, role, stacks};
 use crate::text::ends_sentence;
 use duibao_contracts::page::PageDocument;
 
@@ -20,7 +20,8 @@ pub(crate) struct Chunk {
     pub kind: ChunkKind,
     pub bx: Bx,
     pub lines: Vec<Line>,
-    pub drop_cap: Option<String>,
+    /// 栏段开头属于采访提问的行数，回答另起一段
+    pub question_lines: usize,
 }
 
 /// 一篇文章在一页上的部分。`title` 为空表示没有标题的续文。
@@ -52,6 +53,8 @@ pub(crate) struct PageLayout {
     pub modules: Vec<Module>,
     pub banner: Option<String>,
     pub whats_news: Vec<String>,
+    /// 可能是图片说明的原始行号，排除已经进了正文、标题或跳转标记的行
+    pub caption_lines: Vec<usize>,
     /// 参与分配的正文行数（不含 What's News）
     pub body_lines: usize,
 }
@@ -67,26 +70,36 @@ struct Seg {
     owner: Option<usize>,
 }
 
+/// 以下都是相对本版正文字号的倍数。
+/// 短讯标题至少这么大。
+const HEADLINE: f32 = 1.45;
+/// 比这个小、又插在正文栏中间的是小标题。
+const SUBHEAD_MAX: f32 = 1.6;
+/// 栏内小标题和上文的间距上限；独立的短讯之间空得更多。
+const COLUMN_GAP: f32 = 2.5;
+/// 栏内小标题和下文的间距上限。
+const COLUMN_JOIN: f32 = 0.8;
+
+/// 横贯各栏、足以把版面分成上下两节的空白高度。
+const BAND_GAP: f32 = 30.0;
+
 /// 项目符号这类图标字形落在私用区。
 pub(crate) fn private_use(c: char) -> bool {
     ('\u{e000}'..='\u{f8ff}').contains(&c)
 }
 
-/// "+1" 换成下一版的版号（"C1" → "C2"）。
+/// 将 next / prior page 换成同一版块内的版号。
 fn resolve(to: &str, label: &str) -> String {
     let digits = label.trim_start_matches(|c: char| c.is_ascii_alphabetic());
-    match (to, digits.parse::<u32>()) {
-        ("+1", Ok(n)) => format!("{}{}", &label[..label.len() - digits.len()], n + 1),
-        _ => to.to_string(),
-    }
-}
-
-/// 文章内部小标题、清单条目用的字体，不会是一篇的标题。
-fn subhead_face(font: &str, size: f32) -> bool {
-    font.starts_with("EscrowBanner-")
-        || (font.starts_with("EscrowText-") && size < 13.0)
-        || font.contains("RetinaNr")
-        || (font.starts_with("RetinaBold") && size < 12.3)
+    let adjacent = match (to, digits.parse::<u32>()) {
+        ("+1", Ok(n)) => n.checked_add(1),
+        ("-1", Ok(n)) => n.checked_sub(1),
+        _ => None,
+    };
+    adjacent.map_or_else(
+        || to.to_string(),
+        |n| format!("{}{n}", &label[..label.len() - digits.len()]),
+    )
 }
 
 /// 框的上下左右 14pt 内有图。
@@ -131,10 +144,70 @@ fn under(bx: &Bx, below: &Bx, max: f32) -> bool {
     (-4.0..=max).contains(&(below.y0 - bx.y1)) && bx.x_overlap(below) > 8.0
 }
 
+/// 在分栏前把绕着下沉首字排的行还原到栏左沿。只接到紧邻首字的第一行，跳过电头。
+fn join_drop_caps(lines: &mut [Line], roles: &[Role], text: &[usize]) {
+    for (i, role) in roles.iter().enumerate() {
+        if *role != Role::DropCap {
+            continue;
+        }
+        let cap = lines[i].bx;
+        let Some(first) = text
+            .iter()
+            .copied()
+            .filter(|&j| {
+                let l = &lines[j];
+                cap.y_overlap(&l.bx) > l.bx.h() * 0.5 && (l.bx.x0 - cap.x1).abs() < l.size
+            })
+            .min()
+        else {
+            continue;
+        };
+        let left = lines[first].bx.x0;
+        let letter = lines[i].text.clone();
+        lines[first].text.insert_str(0, &letter);
+        for &j in text {
+            let l = &mut lines[j];
+            // 只扣掉首字占的宽度，保留其右侧真正的段首缩进。
+            let indent = l.bx.x0 - left;
+            if cap.y_overlap(&l.bx) > l.bx.h() * 0.5 && (-l.size..2.0 * l.size).contains(&indent) {
+                l.bx.x0 = cap.x0 + indent.max(0.0);
+            }
+        }
+    }
+}
+
+/// 采访提问可能折行，也可能在栏尾，回答在下一栏。按整个粗体块判断它与正文的距离。
+fn questions(lines: &[Line], roles: &[Role], body: &[Bx]) -> Vec<bool> {
+    let pick: Vec<_> = (0..lines.len())
+        .filter(|&i| roles[i] == Role::Other && bold(&lines[i].font))
+        .collect();
+    let mut found = vec![false; lines.len()];
+    for group in stacks(lines, &pick, true) {
+        let last = &lines[*group.last().unwrap()];
+        if !last.text.ends_with('?')
+            || !group
+                .iter()
+                .any(|&i| lines[i].text.chars().any(char::is_lowercase))
+        {
+            continue;
+        }
+        let bx = block_box(lines, &group);
+        if body.iter().any(|b| {
+            let gap = (b.y0 - bx.y1).max(bx.y0 - b.y1);
+            (-3.0..last.size * 2.0).contains(&gap) && b.x_overlap_ratio(&bx) > 0.5
+        }) {
+            for i in group {
+                found[i] = true;
+            }
+        }
+    }
+    found
+}
+
 pub(crate) fn layout(
     page_index: usize,
     page: &PageDocument,
-    pl: &PageLines,
+    pl: &mut PageLines,
     profile: &Profile,
     images: &[Bx],
 ) -> PageLayout {
@@ -172,6 +245,8 @@ pub(crate) fn layout(
     };
     let body = of(|r| *r == Role::Body);
     let body_boxes: Vec<Bx> = body.iter().map(|&i| lines[i].bx).collect();
+
+    let kind = PageType::new(body.iter().map(|&i| &lines[i]), profile);
 
     // 大标题
     let mut heads: Vec<Head> = Vec::new();
@@ -221,6 +296,22 @@ pub(crate) fn layout(
         }
     }
 
+    // 小标题字号的上限。个别版正文排得大，标题并不跟着放大
+    let small = kind.size.min(profile.body_size) * SUBHEAD_MAX;
+    // 上下都紧接着同一栏的正文
+    let in_column = |bx: &Bx| {
+        let near = |gap: f32, max: f32| (-4.0..kind.size * max).contains(&gap);
+        let joins = |x: &&Bx| x.x_overlap(bx) > 8.0;
+        body_boxes
+            .iter()
+            .filter(joins)
+            .any(|x| near(bx.y0 - x.y1, COLUMN_GAP))
+            && body_boxes
+                .iter()
+                .filter(joins)
+                .any(|x| near(x.y0 - bx.y1, COLUMN_JOIN))
+    };
+
     // 中号字：导语 / 短讯标题 / 小标题 / 引语（丢掉）
     let mut subheads: Vec<Vec<usize>> = Vec::new();
     let mut quotes: Vec<Bx> = Vec::new();
@@ -236,6 +327,11 @@ pub(crate) fn layout(
         // 三个词以内的多半是人名、产品名之类的小标题
         let name_like = words.len() <= 3;
         let body_below = body_boxes.iter().any(|x| under(&bx, x, 14.0));
+        // 紧接着一行大号的作者名，是书目之类的条目
+        let cited = lines
+            .iter()
+            .zip(&roles)
+            .any(|(l, r)| *r == Role::Mid && l.text.starts_with("By ") && under(&bx, &l.bx, 6.0));
         let deck_of = heads
             .iter()
             .enumerate()
@@ -250,8 +346,10 @@ pub(crate) fn layout(
             heads[k].deck.extend(b.iter().map(|&i| lines[i].clone()));
             heads[k].bx = heads[k].bx.union(&bx);
         } else if bold(&first.font)
-            && !subhead_face(&first.font, first.size)
             && !name_like
+            && !cited
+            && first.size >= kind.size * HEADLINE
+            && !(first.size < small && in_column(&bx))
             && b.iter()
                 .any(|&i| lines[i].text.chars().any(char::is_lowercase))
             && (b.len() >= 2 || words.len() >= 4)
@@ -288,6 +386,8 @@ pub(crate) fn layout(
     let same_style = |b: &[usize]| {
         let first = &lines[b[0]];
         first.text.chars().any(char::is_lowercase)
+            // 插在正文栏中间的是小标题，不因为字体相同就算标题
+            && !in_column(&block_box(lines, b))
             && styles
                 .iter()
                 .any(|(f, s)| *f == first.font && (s - first.size).abs() < 0.2)
@@ -303,9 +403,13 @@ pub(crate) fn layout(
     subheads.retain(|b| !same_style(b));
 
     // 正文分栏成段。夹在正文里的整行粗体、斜体（字体族不同）一并收进来
-    let mut used = vec![false; lines.len()];
+    let mut caption_line: Vec<bool> = roles.iter().map(|r| *r == Role::Other).collect();
+    let question = questions(lines, &roles, &body_boxes);
     let loose: Vec<usize> = (0..lines.len())
         .filter(|&i| {
+            if question[i] {
+                return true;
+            }
             let l = &lines[i];
             // 段首的粗体起首语是排满整栏的；上面没有正文、又排不满的是栏目署名
             let kicker = bold(&l.font)
@@ -335,11 +439,13 @@ pub(crate) fn layout(
     // 不算正文、但仍占着版面的块
     let mut set_aside: Vec<Bx> = Vec::new();
     let text_pick: Vec<usize> = body.iter().chain(&loose).copied().collect();
+    join_drop_caps(&mut pl.lines, &roles, &text_pick);
+    let lines = &pl.lines;
     for s in stacks(lines, &text_pick, false) {
         let letters = |&i: &usize| lines[i].text.chars().any(char::is_alphabetic);
         let clue = |&i: &usize| lines[i].text.starts_with(|c: char| c.is_ascii_digit());
-        // 紧贴图片的几行无衬线字是图片说明
-        let sans = s.iter().all(|&i| lines[i].font.starts_with("Retina"));
+        // 图片说明：不是本版的正文字体，排得不齐，紧贴图片或居中
+        let other_face = s.iter().all(|&i| !kind.is_main(&lines[i]));
         // 居中排的几行也是说明或清单
         let centred = s.len() >= 2 && {
             let first = lines[s[0]].bx;
@@ -347,8 +453,15 @@ pub(crate) fn layout(
                 .all(|&i| (lines[i].bx.cx() - first.cx()).abs() < 1.5)
                 && s.iter().any(|&i| (lines[i].bx.x0 - first.x0).abs() > 4.0)
         };
-        if sans && (centred || (s.len() <= 9 && beside_image(&block_box(lines, &s), images))) {
-            set_aside.push(block_box(lines, &s));
+        let bx = block_box(lines, &s);
+        let narrow = bx.w() < kind.column * 0.85;
+        let full = s.iter().filter(|&&i| lines[i].bx.x1 > bx.x1 - 3.0).count();
+        let justified = !narrow && s.len() >= 3 && full * 2 > s.len();
+        let by_image = !justified && (s.len() <= 9 || narrow) && beside_image(&bx, images);
+        let question_lines = s.iter().take_while(|&&i| question[i]).count();
+        if question_lines == 0 && other_face && (centred || by_image) {
+            set_aside.push(bx);
+            s.iter().for_each(|&i| caption_line[i] = true);
             continue;
         }
         let book = |i: &usize| lines[*i].text.contains(" pages, $");
@@ -362,14 +475,14 @@ pub(crate) fn layout(
             continue;
         }
         let chunk: Vec<Line> = s.iter().map(|&i| lines[i].clone()).collect();
-        s.iter().for_each(|&i| used[i] = true);
+        s.iter().for_each(|&i| caption_line[i] = false);
         segs.push(Seg {
             chunk: Chunk {
                 label: label.clone(),
                 kind: ChunkKind::Body,
                 bx: bound(&chunk).unwrap(),
                 lines: chunk,
-                drop_cap: None,
+                question_lines,
             },
             owner: None,
         });
@@ -388,32 +501,11 @@ pub(crate) fn layout(
                 kind: ChunkKind::Subhead,
                 bx: bound(&chunk).unwrap(),
                 lines: chunk,
-                drop_cap: None,
+                question_lines: 0,
             },
             owner: None,
         });
     }
-    // 首字下沉挂到紧挨着它右边的段上
-    for i in 0..lines.len() {
-        if roles[i] != Role::DropCap {
-            continue;
-        }
-        let cap = lines[i].bx;
-        let target = segs
-            .iter_mut()
-            .filter(|s| {
-                s.chunk.kind == ChunkKind::Body
-                    && s.chunk.bx.y_overlap(&cap) > 4.0
-                    && s.chunk.bx.x0 - cap.x0 < 20.0
-                    && s.chunk.bx.x1 > cap.x1
-                    && cap.x0 - s.chunk.bx.x0 > -20.0
-            })
-            .min_by(|a, b| a.chunk.bx.y0.total_cmp(&b.chunk.bx.y0));
-        if let Some(s) = target {
-            s.chunk.drop_cap = Some(lines[i].text.trim().to_string());
-        }
-    }
-
     // 模块左右边界：向两侧扩到被别的模块挡住为止
     let head_boxes: Vec<Bx> = heads.iter().map(|h| h.bx).collect();
     for (k, h) in heads.iter_mut().enumerate() {
@@ -452,7 +544,9 @@ pub(crate) fn layout(
             .enumerate()
             .filter(|(_, h)| {
                 let own = b.x_overlap(&h.bx) > 0.0;
-                let in_span = b.cx() >= h.span.0 - 4.0 && b.cx() <= h.span.1 + 4.0;
+                // 在标题左边、起头不比标题低的栏不是它的；正文只向右排（居中标题的绕排见 flanks）
+                let beside_left = b.cx() < h.bx.cx() && b.y0 < h.bx.y0 + 4.0;
+                let in_span = !beside_left && b.cx() >= h.span.0 - 4.0 && b.cx() <= h.span.1 + 4.0;
                 (own || in_span) && h.bx.y0 <= b.y0 + 30.0 && b.y1 > h.bx.y1 - 2.0
             })
             .collect();
@@ -477,9 +571,10 @@ pub(crate) fn layout(
             .map(|f| f.0);
     }
 
-    module_breaks(&mut segs, &heads, lines, &roles, images, &quotes);
+    module_breaks(&mut segs, &heads, lines, &roles, &kind, images, &quotes);
     flanks(&mut segs, &heads);
     rows(&mut segs);
+    between(&mut segs, &heads);
 
     // 署名和跳转行
     let mut parts: Vec<Part> = heads
@@ -531,7 +626,7 @@ pub(crate) fn layout(
                     .min_by(|a, b| a.chunk.bx.y0.total_cmp(&b.chunk.bx.y0))
                     .map(|s| s.owner.unwrap_or(orphan));
                 if let Some(k) = k {
-                    parts[k].from = Some(from.clone());
+                    parts[k].from = Some(resolve(from, &page.label));
                 }
             }
             Role::Byline => {
@@ -578,6 +673,7 @@ pub(crate) fn layout(
         modules,
         banner,
         whats_news,
+        caption_lines: (0..lines.len()).filter(|&i| caption_line[i]).collect(),
         body_lines,
     }
 }
@@ -588,6 +684,7 @@ fn module_breaks(
     heads: &[Head],
     lines: &[Line],
     roles: &[Role],
+    kind: &PageType,
     images: &[Bx],
     quotes: &[Bx],
 ) {
@@ -596,7 +693,7 @@ fn module_breaks(
         .zip(roles)
         .filter(|(l, r)| match r {
             Role::Junk => false,
-            Role::Body => l.font.starts_with("Retina"),
+            Role::Body => !kind.is_main(l),
             _ => true,
         })
         .map(|(l, _)| l.bx)
@@ -630,7 +727,12 @@ fn module_breaks(
             gap = gap.max(o.y0 - floor);
             floor = floor.max(o.y1);
         }
-        if gap.max(b.y0 - floor) > 30.0 {
+        // 和别的标题顶端齐平的地方是版面的横向分界，空得少一些也算断开
+        let level = heads
+            .iter()
+            .enumerate()
+            .any(|(j, h)| j != owner && (h.bx.y0 - b.y0).abs() < 6.0);
+        if gap.max(b.y0 - floor) > if level { 12.0 } else { 30.0 } {
             broken.push((owner, b.y0));
         }
     }
@@ -710,14 +812,46 @@ fn rows(segs: &mut [Seg]) {
     }
 }
 
+/// 左右两边紧挨着的都是同一篇，中间这一栏（多半在它自己的照片下面）也是它的，
+/// 即使上方远处另有一个标题够得着。
+fn between(segs: &mut [Seg], heads: &[Head]) {
+    for i in 0..segs.len() {
+        let Some(current) = segs[i].owner else {
+            continue;
+        };
+        let b = segs[i].chunk.bx;
+        let beside = |left: bool| -> Vec<usize> {
+            segs.iter()
+                .filter(|t| {
+                    let o = t.chunk.bx;
+                    let side = if left {
+                        o.x1 <= b.x0 + 1.0
+                    } else {
+                        o.x0 >= b.x1 - 1.0
+                    };
+                    side && o.y_overlap(&b) > 0.0
+                })
+                .filter_map(|t| t.owner)
+                .collect()
+        };
+        let right = beside(false);
+        let found = beside(true).into_iter().find(|&k| {
+            let top = heads[k].bx.y0;
+            right.contains(&k) && top > heads[current].bx.y0 + 30.0 && top <= b.y0 + 30.0
+        });
+        if found.is_some() {
+            segs[i].owner = found;
+        }
+    }
+}
+
 /// 文章不会从句子中间开头：小写起首的首段如果不在自己标题下面，
 /// 就接回左边那篇断在句中的文章。
 fn rejoin(parts: &mut [Part], heads: &[Head]) {
     for k in 0..parts.len() {
         while let Some(c) = parts[k].chunks.first() {
-            let lower = c.drop_cap.is_none()
-                && c.kind == ChunkKind::Body
-                && c.lines[0].text.starts_with(char::is_lowercase);
+            let lower =
+                c.kind == ChunkKind::Body && c.lines[0].text.starts_with(char::is_lowercase);
             let under_head = heads.get(k).is_some_and(|h| h.bx.x_overlap(&c.bx) > 0.0);
             if !lower || under_head || parts[k].from.is_some() {
                 break;
@@ -725,12 +859,17 @@ fn rejoin(parts: &mut [Part], heads: &[Head]) {
             let (x, top) = (c.bx.x0, c.bx.y0);
             let target = (0..parts.len())
                 .filter(|&j| j != k)
-                .flat_map(|j| parts[j].chunks.iter().map(move |c| (j, c)))
-                .filter(|(_, c)| {
+                .flat_map(|j| {
+                    let count = parts[j].chunks.len();
+                    let chunks = parts[j].chunks.iter().enumerate();
+                    chunks.map(move |(n, c)| (j, n + 1 == count, c))
+                })
+                .filter(|(_, _, c)| {
                     let text = c.lines.last().map_or("", |l| l.text.as_str());
                     c.kind == ChunkKind::Body && !ends_sentence(text) && c.bx.x1 <= x + 3.0
                 })
-                .map(|(j, c)| (j, (c.bx.y0 - top).abs() < 14.0, c.bx.x1))
+                // 后面没有下文的那一栏优先，其次是顶端齐平的、靠得近的
+                .map(|(j, tail, c)| (j, (tail, (c.bx.y0 - top).abs() < 14.0), c.bx.x1))
                 .max_by(|a, b| a.1.cmp(&b.1).then(a.2.total_cmp(&b.2)));
             let Some((j, _, _)) = target else { break };
             let chunk = parts[k].chunks.remove(0);
@@ -740,8 +879,51 @@ fn rejoin(parts: &mut [Part], heads: &[Head]) {
     }
 }
 
-/// 阅读顺序：先按栏从左到右，栏内从上到下。
+/// 横贯各栏的空白带的上下两部分各自成组时，返回下半部分的上沿。
+fn band_break(chunks: &[Chunk]) -> Option<f32> {
+    let mut by_y: Vec<&Chunk> = chunks.iter().collect();
+    by_y.sort_by(|a, b| a.bx.y0.total_cmp(&b.bx.y0));
+    // 两栏以上才算一组：单独一栏上下分开还是同一栏
+    let columns = |part: &[&Chunk]| {
+        part.iter()
+            .any(|a| part.iter().any(|b| a.bx.x_overlap(&b.bx) <= 0.0))
+    };
+    // 有句子沿着同一栏跨过空白带（插图、引语隔开的），就仍按栏读
+    let flows = |upper: &[&Chunk], lower: &[&Chunk]| {
+        lower.iter().filter(|c| c.kind == ChunkKind::Body).any(|c| {
+            let above = upper
+                .iter()
+                .filter(|u| u.kind == ChunkKind::Body && u.bx.x_overlap_ratio(&c.bx) > 0.5)
+                .max_by(|a, b| a.bx.y1.total_cmp(&b.bx.y1));
+            c.lines[0].text.starts_with(char::is_lowercase)
+                && above.is_some_and(|u| u.lines.last().is_some_and(|l| !ends_sentence(&l.text)))
+        })
+    };
+    let mut floor = f32::MIN;
+    for (i, c) in by_y.iter().enumerate() {
+        if i > 0 && c.bx.y0 - floor >= BAND_GAP {
+            let (upper, lower) = by_y.split_at(i);
+            if columns(upper) && columns(lower) && !flows(upper, lower) {
+                return Some(c.bx.y0);
+            }
+        }
+        floor = floor.max(c.bx.y1);
+    }
+    None
+}
+
+/// 阅读顺序：有横贯的空白带先分上下；每一组里先按栏从左到右，栏内从上到下。
 pub(crate) fn order(chunks: &mut Vec<Chunk>) {
+    if let Some(top) = band_break(chunks) {
+        let (mut upper, mut lower): (Vec<Chunk>, Vec<Chunk>) = std::mem::take(chunks)
+            .into_iter()
+            .partition(|c| c.bx.y0 < top);
+        order(&mut upper);
+        order(&mut lower);
+        chunks.append(&mut upper);
+        chunks.append(&mut lower);
+        return;
+    }
     let mut by_x: Vec<Chunk> = std::mem::take(chunks);
     by_x.sort_by(|a, b| {
         a.bx.x0

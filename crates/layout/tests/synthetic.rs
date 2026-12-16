@@ -1,7 +1,10 @@
 //! 不依赖样张的最小版面：CI 上也能跑。版面尺寸和字体照着《华尔街日报》印刷版。
 
+use duibao_contracts::article::ParagraphKind;
 use duibao_contracts::common::Rect;
-use duibao_contracts::page::{PageDocument, PageKind, TextBlock, TextLine, TextSource, TextSpan};
+use duibao_contracts::page::{
+    ImageRegion, PageDocument, PageKind, TextBlock, TextLine, TextSource, TextSpan,
+};
 use duibao_layout::{Crop, Cropper, IssueMeta, Layout, analyze};
 
 const COLUMNS: [f32; 3] = [10.0, 134.0, 257.0];
@@ -100,6 +103,202 @@ fn headline(text: &str, x: f32) -> TextLine {
     line(text, x, 80.0, 230.0, "EscrowBanner-Roman", 24.0)
 }
 
+fn photo(id: &str, x: f32, y: f32) -> ImageRegion {
+    ImageRegion {
+        id: id.into(),
+        rect: Rect {
+            x,
+            y,
+            width: WIDTH,
+            height: 80.0,
+        },
+    }
+}
+
+#[test]
+fn shared_caption_is_kept_whole_once() {
+    let mut lines = vec![
+        headline("The Changing Shore", COLUMNS[0]),
+        line(
+            "On the left, the old pier.",
+            COLUMNS[0],
+            196.0,
+            220.0,
+            "Sans",
+            8.4,
+        ),
+        line(
+            "On the right, the new one.",
+            COLUMNS[0],
+            206.0,
+            180.0,
+            "Sans",
+            8.4,
+        ),
+    ];
+    lines.extend(column(&filler("harbor", 14), COLUMNS[0], 235.0));
+    let mut p = page(0, "X1", lines);
+    p.images = vec![
+        photo("left", COLUMNS[0], 112.0),
+        photo("right", COLUMNS[1], 112.0),
+    ];
+    let out = run(&[p]);
+    let photos = &out.articles[0].figures;
+    assert_eq!(photos.len(), 2);
+    let captions: Vec<_> = photos.iter().filter_map(|f| f.caption.as_deref()).collect();
+    assert_eq!(
+        captions,
+        ["On the left, the old pier. On the right, the new one."]
+    );
+}
+
+#[test]
+fn photo_rows_above_a_headline_share_one_caption_and_credit() {
+    let x = COLUMNS[0];
+    let mut credit = line("J. DOE", x + WIDTH + 2.0, 100.0, 5.0, "Sans", 8.0);
+    credit.spans[0].rotation_deg = 90.0;
+    credit.spans[0].rect.height = 140.0;
+    let mut lines = vec![
+        credit,
+        line("The docks, then and now.", x, 256.0, WIDTH, "Sans", 8.4),
+        line("A City at Sea", x, 280.0, WIDTH, "Display", 21.0),
+    ];
+    lines.extend(column(&filler("harbor", 14), x, 320.0));
+    let mut p = page(0, "X1", lines);
+    p.images = vec![photo("top", x, 80.0), photo("bottom", x, 172.0)];
+    let out = run(&[p]);
+    let photos = &out.articles[0].figures;
+    assert_eq!(photos.len(), 2);
+    assert_eq!(photos.iter().filter(|f| f.caption.is_some()).count(), 1);
+    assert_eq!(photos.iter().filter(|f| f.credit.is_some()).count(), 1);
+}
+
+#[test]
+fn separate_promo_does_not_belong_to_article_above() {
+    let mut lines = vec![headline("Harbor Plan Advances", COLUMNS[0])];
+    lines.extend(column(&filler("harbor", 14), COLUMNS[0], 120.0));
+    lines.push(line(
+        "Inside the Studio",
+        20.0,
+        280.0,
+        92.0,
+        "SansBold",
+        11.0,
+    ));
+    lines.push(line(
+        "A tour of the workshop.",
+        COLUMNS[0],
+        389.0,
+        WIDTH,
+        "Sans",
+        8.4,
+    ));
+    let mut credit = line("J. DOE", 126.0, 350.0, 5.0, "Sans", 8.0);
+    credit.spans[0].rotation_deg = 90.0;
+    lines.push(credit);
+    let mut p = page(0, "X1", lines);
+    p.images.push(photo("promo", COLUMNS[0], 305.0));
+
+    let out = run(&[p]);
+    assert_eq!(out.articles.len(), 1);
+    assert!(out.articles[0].figures.is_empty());
+}
+
+#[test]
+fn same_size_short_headline_and_in_column_subhead() {
+    let [left, _, right] = COLUMNS;
+    let subhead = "How the Plan Changed";
+    let brief = "A New Route Opens";
+    let mut lines = vec![
+        headline("Changes at the Harbor", left),
+        line(subhead, left, 278.0, WIDTH, "Display-Bold", 12.6),
+        line(brief, right, 80.0, WIDTH, "Display-Bold", 12.6),
+    ];
+    lines.extend(column(&filler("harbor", 14), left, 130.0));
+    lines.extend(column(&filler("boats", 14), left, 296.0));
+    lines.extend(column(&filler("route", 14), right, 100.0));
+    let out = run(&[page(0, "X1", lines)]);
+    assert_eq!(out.articles.len(), 2);
+    assert!(out.articles.iter().any(|a| a.title == brief));
+    assert!(
+        out.articles[0]
+            .paragraphs
+            .iter()
+            .any(|p| p.kind == ParagraphKind::Subhead && p.text == subhead)
+    );
+}
+
+#[test]
+fn wide_drop_cap_preserves_a_real_indent_and_the_short_line_below() {
+    let x = COLUMNS[0];
+    let mut lines = vec![
+        headline("A Walk on the Pier", x),
+        line("M", x, 130.0, 60.0, "Display", 53.0),
+    ];
+    for (i, text) in [
+        "orning",
+        "came early.",
+        "The boats",
+        "sailed",
+        "past",
+        "the pier.",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (left, width) = match i {
+            2 => (82.0, 42.0),
+            5 => (x, 74.0),
+            _ => (72.0, 52.0),
+        };
+        lines.push(line(
+            text,
+            left,
+            130.0 + 9.7 * i as f32,
+            width,
+            "ExchangeBook",
+            8.4,
+        ));
+    }
+    lines.extend(column(&filler("harbor", 14), x, 188.2));
+
+    let out = run(&[page(0, "X1", lines)]);
+    let paragraphs = &out.articles[0].paragraphs;
+    assert_eq!(paragraphs[0].text, "Morning came early.");
+    assert!(
+        paragraphs[1]
+            .text
+            .starts_with("The boats sailed past the pier.")
+    );
+    assert_eq!(paragraphs[1].regions.len(), 1);
+    assert_eq!(paragraphs[1].regions[0].rect.x, x);
+}
+
+#[test]
+fn questions_at_column_edges_stay_with_their_answers() {
+    let [x, y, z] = COLUMNS;
+    let mut lines = vec![headline("Life on the Water", x)];
+    lines.extend(column(&filler("harbor", 14), x, 130.0));
+    lines.push(line("What did you", y, 130.0, 80.0, "SansBold", 8.4));
+    lines.push(line("do first?", y, 139.7, 40.0, "SansBold", 8.4));
+    lines.extend(column(&["We went fishing.".into()], y, 149.4));
+    lines.push(line("And then?", y, 170.0, 47.0, "SansBold", 8.4));
+    lines.extend(column(&["We sailed home.".into()], z, 130.0));
+
+    let out = run(&[page(0, "X1", lines)]);
+    let text: Vec<_> = out.articles[0]
+        .paragraphs
+        .iter()
+        .map(|p| p.text.as_str())
+        .collect();
+    assert!(text.ends_with(&[
+        "What did you do first?",
+        "We went fishing.",
+        "And then?",
+        "We sailed home."
+    ]));
+}
+
 #[test]
 fn columns_hyphens_and_byline() {
     let mut first = filler("harbor", 14);
@@ -150,39 +349,156 @@ fn side_by_side_articles_stay_apart() {
     }
 }
 
+fn opening(x: f32, title: &str, end: &str, to: Option<&str>) -> Vec<TextLine> {
+    let mut start = filler("harbor", 14);
+    start[13] = end.into();
+    let mut lines = vec![headline(title, x)];
+    lines.extend(column(&start, x, 130.0));
+    if let Some(to) = to {
+        lines.push(line(to, x + 30.0, 268.0, 84.0, "ExchangeBook-Italic", 8.4));
+    }
+    lines
+}
+
+fn continuation(title: &str, from: Option<&str>, first: &str) -> Vec<TextLine> {
+    let x = COLUMNS[0];
+    let mut lines = vec![headline(title, x)];
+    if let Some(from) = from {
+        lines.push(line(from, x, 116.0, 84.0, "ExchangeBook-Italic", 8.4));
+    }
+    let mut rest = vec![first.to_string()];
+    rest.extend(filler("harbor", 13));
+    lines.extend(column(&rest, x, 130.0));
+    lines
+}
+
+fn jump(to: Option<&str>, from: Option<&str>, end: &str, next_title: &str) -> Layout {
+    let one = opening(COLUMNS[0], "Harbor Plan Moves Ahead", end, to);
+    let two = continuation(next_title, from, "reporters the Harbor Authority agreed.");
+    run(&[page(0, "A1", one), page(1, "A2", two)])
+}
+
 #[test]
 fn jump_is_stitched() {
-    let mut start = filler("harbor", 14);
-    start[13] = "the Harbor Authority then told".into();
-    let mut one = vec![headline("Harbor Plan Moves Ahead", COLUMNS[0])];
-    one.extend(column(&start, COLUMNS[0], 130.0));
-    one.push(line(
-        "Please turn to page A2",
-        40.0,
-        268.0,
-        84.0,
-        "ExchangeBook-Italic",
-        8.4,
-    ));
-    let mut rest = vec!["reporters the Harbor Authority agreed.".to_string()];
-    rest.extend(filler("harbor", 13));
-    let mut two = vec![headline("Harbor Plan", COLUMNS[0])];
-    two.push(line(
-        "Continued from PageOne",
-        10.0,
-        116.0,
-        84.0,
-        "ExchangeBook-Italic",
-        8.4,
-    ));
-    two.extend(column(&rest, COLUMNS[0], 130.0));
-
-    let out = run(&[page(0, "A1", one), page(1, "A2", two)]);
-
+    let out = jump(
+        Some("Please turn to page A2"),
+        Some("Continued from PageOne"),
+        "the Harbor Authority then told",
+        "Harbor Plan",
+    );
     assert_eq!(out.articles.len(), 1);
     let a = &out.articles[0];
     let text: String = a.paragraphs.iter().map(|p| p.text.as_str()).collect();
     assert!(text.contains("then told reporters"), "{text}");
     assert!(a.regions.iter().any(|r| r.page_label == "A2"));
     assert!(!a.warnings.iter().any(|w| w == "jump_unmatched"));
+}
+
+#[test]
+fn jump_with_a_new_title_and_either_marker_missing() {
+    let to = Some("Please turn to the next page");
+    let from = Some("Continued from the prior page");
+    for (to, from) in [(to, from), (None, from), (to, None)] {
+        let out = jump(to, from, "a local official told", "New Route Wins Approval");
+        assert_eq!(out.articles.len(), 1, "{to:?} / {from:?}");
+        let a = &out.articles[0];
+        assert_eq!(a.title, "Harbor Plan Moves Ahead");
+        assert!(
+            a.paragraphs
+                .iter()
+                .any(|p| p.text.contains("official told reporters"))
+        );
+        assert!(!a.warnings.iter().any(|w| w == "jump_unmatched"));
+    }
+}
+
+#[test]
+fn single_marker_accepts_a_quoted_clause_or_initials() {
+    for (end, first) in [
+        ("“The port will stay open,”", "said the director."),
+        ("The plan would affect several", "E.U. ports."),
+    ] {
+        let one = opening(COLUMNS[0], "Ships Await a Decision", end, None);
+        let two = continuation(
+            "Routes Remain Open",
+            Some("Continued from the prior page"),
+            first,
+        );
+        let out = run(&[page(0, "X1", one), page(1, "X2", two)]);
+        assert_eq!(out.articles.len(), 1);
+        assert!(
+            out.articles[0]
+                .paragraphs
+                .iter()
+                .any(|p| p.text.contains(&format!("{end} {first}")))
+        );
+    }
+}
+
+#[test]
+fn matching_titles_cannot_override_conflicting_pages_or_a_missing_link() {
+    let to = Some("Please turn to page A2");
+    let from = Some("Continued from page A1");
+    for (to, from, end) in [
+        (to, Some("Continued from page B1"), "a local official told"),
+        (
+            Some("Please turn to page B2"),
+            from,
+            "a local official told",
+        ),
+        (to, None, "The meeting ended."),
+        (None, from, "The meeting ended."),
+        (None, None, "a local official told"),
+    ] {
+        let out = jump(to, from, end, "Harbor Plan Moves Ahead");
+        assert_eq!(out.articles.len(), 2, "{to:?} / {from:?}");
+        for (a, marker) in out.articles.iter().zip([to, from]) {
+            assert_eq!(
+                a.warnings.iter().any(|w| w == "jump_unmatched"),
+                marker.is_some()
+            );
+        }
+    }
+}
+
+#[test]
+fn a_long_untitled_block_alone_is_not_a_sentence_link() {
+    let one = opening(
+        COLUMNS[0],
+        "New Route Wins Approval",
+        "The meeting ended.",
+        Some("Please turn to the next page"),
+    );
+    let two = column(&filler("unrelated", 64), COLUMNS[0], 130.0);
+    let out = run(&[page(0, "X1", one), page(1, "X2", two)]);
+    let a = &out.articles[0];
+    assert!(a.regions.iter().all(|r| r.page_label == "X1"));
+    assert!(a.warnings.iter().any(|w| w == "jump_unmatched"));
+}
+
+#[test]
+fn body_evidence_precedes_title_overlap_in_a_tie_on_pages() {
+    let to = Some("Please turn to page A2");
+    let shared = "Harbor Authority Considers Port Expansion";
+    let changed = "New Route Wins Approval";
+    for (end, expected) in [
+        ("the Harbor Authority told", changed),
+        ("the company then told", shared),
+    ] {
+        let mut one = opening(COLUMNS[0], changed, end, to);
+        one.extend(opening(COLUMNS[2], shared, "the company then told", to));
+        let two = continuation(
+            shared,
+            Some("Continued from page A1"),
+            "reporters the Harbor Authority agreed.",
+        );
+        let out = run(&[page(0, "A1", one), page(1, "A2", two)]);
+        assert_eq!(out.articles.len(), 2);
+        let matched = out
+            .articles
+            .iter()
+            .find(|a| a.regions.iter().any(|r| r.page_label == "A2"))
+            .unwrap();
+        assert_eq!(matched.title, expected);
+    }
 }
