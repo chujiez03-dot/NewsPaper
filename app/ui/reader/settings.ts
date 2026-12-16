@@ -63,6 +63,8 @@ export interface Settings {
   paged: boolean;
   /** 左右分屏：文章和原版并排 */
   split: boolean;
+  /** 阅读时左侧目录是否展开；null = 按窗口宽度 */
+  tocOpen: boolean | null;
 }
 
 /** 可以只给某一期改的项。 */
@@ -89,6 +91,7 @@ export const KEYS: Record<keyof Settings, string> = {
   autoHideBar: "ui.auto_hide_bar",
   paged: "reader.paged",
   split: "reader.split",
+  tocOpen: "reader.toc_open",
 };
 
 export const DEFAULTS: Settings = {
@@ -112,6 +115,7 @@ export const DEFAULTS: Settings = {
   autoHideBar: true,
   paged: false,
   split: false,
+  tocOpen: null,
 };
 
 function clamp(value: number, range: { min: number; max: number }): number {
@@ -158,6 +162,8 @@ export function fromStored(stored: Record<string, unknown>): Settings {
     autoHideBar: stored[KEYS.autoHideBar] !== false,
     paged: stored[KEYS.paged] === true,
     split: stored[KEYS.split] === true,
+    tocOpen:
+      typeof stored[KEYS.tocOpen] === "boolean" ? (stored[KEYS.tocOpen] as boolean) : null,
   };
 }
 

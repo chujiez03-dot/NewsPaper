@@ -27,7 +27,9 @@
   } from "./settings.ts";
   import Shelf from "./Shelf.svelte";
   import SidePage from "./SidePage.svelte";
+  import { SIDEBAR_WIDTH, sidebarShown, SPLIT_MIN, splitTight } from "./sidebar.ts";
   import TocList from "./Toc.svelte";
+  import TocSidebar from "./TocSidebar.svelte";
   import TopBar from "./TopBar.svelte";
   import type {
     ArticleRegions,
@@ -235,7 +237,6 @@
   let sidePid = $state<string | null>(null);
   let sideIndex = $state.raw<{ id: number; index: ArticleRegions[] } | null>(null);
   let contentWidth = $state(0);
-  const splitOn = $derived(screen.name === "article" && effective.split && contentWidth >= 900);
 
   $effect(() => {
     const id = issueId;
@@ -267,6 +268,36 @@
   $effect(() => {
     if (!reading) focusMode = false;
   });
+
+  /** 分屏放不下时临时打开目录，不记住 */
+  let peek = $state(false);
+  const sidebarOn: boolean = $derived(
+    screen.name === "article" &&
+      !focused &&
+      sidebarShown(settings.tocOpen, contentWidth, effective.split, peek),
+  );
+  const splitOn = $derived(
+    screen.name === "article" &&
+      effective.split &&
+      contentWidth - (sidebarOn ? SIDEBAR_WIDTH : 0) >= SPLIT_MIN,
+  );
+
+  function toggleSidebar() {
+    if (screen.name !== "article" || focused) return;
+    if (splitTight(effective.split, contentWidth)) peek = !peek;
+    else change({ ...effective, tocOpen: !sidebarOn });
+  }
+  const sidebarMemories = new Map<number, ListMemory>();
+  function sidebarMemory(issueId: number): ListMemory {
+    let memory = sidebarMemories.get(issueId);
+    if (!memory) sidebarMemories.set(issueId, (memory = newMemory()));
+    return memory;
+  }
+  /** 缓存的目录数据里还没标上的已读文章 */
+  let finishedNow = $state.raw(new Set<number>());
+  function markFinished(id: number) {
+    if (!finishedNow.has(id)) finishedNow = new Set(finishedNow).add(id);
+  }
 
   // 捕获阶段：这时弹出的窗口还在，Esc 先留给它们
   function onkeydowncapture(e: KeyboardEvent) {
@@ -326,14 +357,15 @@
     screen = { name: "article", toc: loaded[0], article: loaded[1], at, fromBookmarks };
   }
 
-  /** 从目录进原版：不带高亮。 */
+  /** 从目录或侧栏进原版：不带高亮。 */
   async function openPages(label: string | null, showAds: boolean) {
-    if (screen.name !== "toc") return;
+    if (screen.name !== "toc" && screen.name !== "article") return;
     const from = screen;
+    const place = from.name === "article" ? articleView?.position().place : undefined;
     const mine = ++request;
     const index = await regions(from.toc.toc.issue.id);
     if (!index || mine !== request) return;
-    screen = { name: "original", toc: from.toc, index, label, showAds, highlight: [], from };
+    screen = { name: "original", toc: from.toc, index, label, showAds, highlight: [], from, place };
   }
 
   /** 从文章进原版：翻到当前段落（或指定插图）所在的版并高亮。 */
@@ -420,6 +452,11 @@
     if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.shiftKey) toggleOriginal(e);
     if (e.key === "Escape") naming = null;
     if (!e.ctrlKey || e.altKey) return;
+    if (e.key.toLowerCase() === "b") {
+      e.preventDefault();
+      if (!e.repeat && !document.querySelector('[role="dialog"]')) toggleSidebar();
+      return;
+    }
     if (e.key.toLowerCase() === "d") {
       e.preventDefault();
       if (!document.querySelector('[role="dialog"]')) {
@@ -501,6 +538,7 @@
       issueOnly={issueId === null ? null : issueOnly}
       {setIssueOnly}
       focus={reading ? () => (focusMode = true) : null}
+      sidebar={reading ? { open: sidebarOn, toggle: toggleSidebar } : null}
       help={() => (help = true)}
       idle={reading && effective.autoHideBar && idle}
     />
@@ -573,6 +611,19 @@
       {/key}
     {:else if screen.name === "article"}
       <div class="reading">
+      {#if sidebarOn}
+        {@const at = screen}
+        {#key at.toc.toc.issue.id}
+          <TocSidebar
+            view={at.toc}
+            current={at.article.record.id}
+            finished={finishedNow}
+            memory={sidebarMemory(at.toc.toc.issue.id)}
+            openArticle={(a) => void openArticle(a.issue_id, a.id, undefined, at.fromBookmarks)}
+            openAds={(label) => void openPages(label, true)}
+          />
+        {/key}
+      {/if}
       <div class="main">
       {#key screen.article}
         <ArticleViewer
@@ -591,6 +642,7 @@
           {toggleBookmark}
           paged={effective.paged}
           onPlace={(pid) => (sidePid = pid)}
+          onFinished={markFinished}
         />
       {/key}
       </div>

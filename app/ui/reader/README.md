@@ -22,6 +22,7 @@
 | 二（第二批） | 段落复制、图片放大、书签 | 完成 |
 | 三（第一批） | 排版设置（可单期）、图片显示、主题自动切换、顶栏淡出、专注模式、F1、低内存关动画 | 完成 |
 | 三（第二批） | 分页模式、左右分屏 | 完成 |
+| 增补 | 阅读时左侧本期目录侧栏 | 完成 |
 
 ## 文件
 | 文件 | 内容 |
@@ -32,6 +33,7 @@
 | `SettingsPanel` `Help` `.svelte` | 设置面板、快捷键说明 |
 | `paged.ts` | 分页的页号、当前段落、进度，有测试 |
 | `SidePage.svelte` | 分屏时右侧的原版页 |
+| `TocSidebar.svelte` + `sidebar.ts` | 阅读时左侧的本期目录；分组和显隐规则有测试 |
 | `copy.ts` | 复制的文字和出处格式，有测试 |
 | `original.ts` | 坐标换算（pt → 150 dpi 像素）、点击命中、缩放，有测试 |
 | `VirtualList.svelte` + `virtual.ts` | 变高虚拟滚动（书架、目录） |
@@ -44,7 +46,7 @@
 ## 命令
 | 命令 | 用途 |
 |---|---|
-| `get_settings` `set_setting` | `ui.zoom` `ui.theme` `ui.day_theme` `reader.font_size` `reader.last_read_marker` `reader.copy_source` `reader.copy_always` `reader.line_height` `reader.para_gap` `reader.margin` `reader.font` `reader.images` `ui.theme_mode` `ui.night_theme` `ui.night_from` `ui.night_to` `ui.animations` `ui.auto_hide_bar` `reader.paged` `reader.split` |
+| `get_settings` `set_setting` | `ui.zoom` `ui.theme` `ui.day_theme` `reader.font_size` `reader.last_read_marker` `reader.copy_source` `reader.copy_always` `reader.line_height` `reader.para_gap` `reader.margin` `reader.font` `reader.images` `ui.theme_mode` `ui.night_theme` `ui.night_from` `ui.night_to` `ui.animations` `ui.auto_hide_bar` `reader.paged` `reader.split` `reader.toc_open` |
 | `list_issues` `get_toc` `get_article` | 书架、目录、文章和进度 |
 | `list_bookmarks` `add_bookmark` `delete_bookmark` `restore_bookmark` | 书签 |
 | `get_issue_settings` `set_issue_setting` | 单期排版设置（字号、行距、段距、页边距、字体、图片） |
@@ -56,6 +58,7 @@
 
 ## 快捷键
 Ctrl + 加号 / 减号 / 0：界面缩放；Ctrl + 滚轮：文章里调字号，原版里缩放图片。
+Ctrl + B：收起或展开左侧本期目录。
 Ctrl + D：给点过的段落（没点过就是当前段落）加书签。
 F1：快捷键说明。Esc：关闭弹出的窗口、退出专注模式。
 分页阅读时：← → 、PageUp / PageDown、空格（Shift 往前）、Home / End、滚轮翻页。
@@ -80,6 +83,12 @@ cargo test -q -p duibao --release
 - 页边距「窄 / 中 / 宽」是行宽 40 / 32 / 26 em。
 - 「系统大字体」用系统界面字体，并按字号的 1.15 倍显示。
 - 低内存判断用 `navigator.deviceMemory`（只给 2、4、8 这样的档位），小于 6 时默认关动画；用户勾选过就以用户为准。
+
+## 本期目录侧栏
+
+- 只在文章页显示，专注模式下隐藏。按版面字母分组，当前篇高亮并滚进视野，已读变淡，底部是广告页入口。
+- 没手动收起或展开过时，内容区不小于 1100 px 才展开；手动选择记在 `reader.toc_open`。
+- 开着分屏且「目录 + 900 px」放不下时目录让位；Ctrl+B 临时打开（右侧原版页暂时收起），不记住。
 
 ## 分页和分屏
 

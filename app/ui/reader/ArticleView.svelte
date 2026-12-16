@@ -38,6 +38,7 @@
     images,
     paged,
     onPlace,
+    onFinished,
   }: {
     view: ArticleView;
     next: ArticleEntry | null;
@@ -55,6 +56,7 @@
     paged: boolean;
     /** 当前段落变了（分屏里的原版跟着走） */
     onPlace: (pid: string | null) => void;
+    onFinished: (articleId: number) => void;
     /** 从原版回来或点原版进来时要停的位置；不给就按阅读进度 */
     at?: Place;
   } = $props();
@@ -225,6 +227,7 @@
     barPid = bookmarkTarget();
     onPlace(barPid);
     const pid = anchor?.pid ?? null;
+    if (isFinished(fraction)) onFinished(record.id);
     pending = () => void saveProgress(record.id, pid, fraction, isFinished(fraction));
     clearTimeout(timer);
     timer = setTimeout(flush, 600);

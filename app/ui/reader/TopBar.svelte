@@ -15,6 +15,7 @@
     setIssueOnly,
     focus,
     help,
+    sidebar,
     idle,
   }: {
     settings: Settings;
@@ -28,6 +29,8 @@
     setIssueOnly: (on: boolean) => void;
     focus: (() => void) | null;
     help: () => void;
+    /** 文章页左侧的本期目录 */
+    sidebar: { open: boolean; toggle: () => void } | null;
     /** 可以淡出了 */
     idle: boolean;
   } = $props();
@@ -46,6 +49,11 @@
 <header class:faded={idle && !panel}>
   {#if back}<button onclick={back}>← 返回</button>{/if}
   {#if toToc}<button onclick={toToc}>目录</button>{/if}
+  {#if sidebar}
+    <button aria-pressed={sidebar.open} title="Ctrl+B" onclick={sidebar.toggle}>
+      {sidebar.open ? "收起侧栏" : "展开侧栏"}
+    </button>
+  {/if}
   {#if original}<button onclick={original}>原版</button>{/if}
   <span class="space"></span>
   <button onclick={() => fontBy(-FONT.step)} disabled={settings.fontSize <= FONT.min}>字号 A−</button>

@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts" generics="T">
-  import { onMount, type Snippet } from "svelte";
+  import { onMount, untrack, type Snippet } from "svelte";
   import { offsetsOf, visibleRange } from "./virtual.ts";
 
   let {
@@ -17,12 +17,15 @@
     estimate,
     memory,
     row,
+    reveal,
   }: {
     items: T[];
     key: (item: T) => string;
     estimate: (item: T) => number;
     memory: ListMemory;
     row: Snippet<[T]>;
+    /** 这一项变了就把它滚进视野 */
+    reveal?: string;
   } = $props();
 
   let scroller: HTMLDivElement;
@@ -51,6 +54,19 @@
   onMount(() => {
     scroller.scrollTop = memory.top;
     top = scroller.scrollTop;
+  });
+
+  $effect(() => {
+    const id = reveal;
+    if (id === undefined) return;
+    untrack(() => {
+      const i = items.findIndex((item) => key(item) === id);
+      if (i < 0) return;
+      const height = scroller.clientHeight;
+      if (offsets[i] >= scroller.scrollTop && offsets[i + 1] <= scroller.scrollTop + height) return;
+      scroller.scrollTop = offsets[i] - height / 3;
+      top = scroller.scrollTop;
+    });
   });
 </script>
 
