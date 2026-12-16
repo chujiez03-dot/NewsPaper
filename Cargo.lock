@@ -697,6 +697,11 @@ dependencies = [
 [[package]]
 name = "duibao-layout"
 version = "0.0.1"
+dependencies = [
+ "duibao-contracts",
+ "duibao-importer",
+ "serde_json",
+]
 
 [[package]]
 name = "duibao-learn"

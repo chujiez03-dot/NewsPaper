@@ -2,5 +2,11 @@
 name = "duibao-layout"
 version.workspace = true
 edition.workspace = true
-# 开工时按需添加：duibao-contracts = { path = "../contracts" }
+
 [dependencies]
+duibao-contracts = { path = "../contracts" }
+
+[dev-dependencies]
+# 只在回归测试里用：从 fixtures 样张生成页面对象。库本身不读 PDF。
+duibao-importer = { path = "../importer" }
+serde_json.workspace = true
