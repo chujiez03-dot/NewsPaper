@@ -1,5 +1,6 @@
 //! 只做接线：把各模块接到界面。
 
+mod annotate;
 mod commands;
 mod import;
 
@@ -105,6 +106,11 @@ pub fn run() {
             commands::save_progress,
             commands::last_read,
             commands::import_pdfs,
+            annotate::list_colors,
+            annotate::article_annotations,
+            annotate::save_annotation,
+            annotate::delete_annotation,
+            annotate::restore_annotation,
         ])
         .run(tauri::generate_context!())
         .expect("启动读报失败");

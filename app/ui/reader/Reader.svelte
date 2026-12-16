@@ -1,6 +1,7 @@
 <!-- M4 阅读器：书架、本期目录、文章、原版页面之间切换。 -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import { panel } from "../annotate/panel.svelte.ts";
   import * as api from "./api.ts";
   import ArticleViewer from "./ArticleView.svelte";
   import Bookmarks from "./Bookmarks.svelte";
@@ -537,7 +538,15 @@
       original={screen.name === "article" ? () => void showOriginal() : null}
       issueOnly={issueId === null ? null : issueOnly}
       {setIssueOnly}
-      focus={reading ? () => (focusMode = true) : null}
+      focus={reading ? () => ((focusMode = true), (panel.open = false)) : null}
+      notes={reading
+        ? {
+            open: panel.open,
+            live: panel.live,
+            stale: panel.stale,
+            toggle: () => (panel.open = !panel.open),
+          }
+        : null}
       sidebar={reading ? { open: sidebarOn, toggle: toggleSidebar } : null}
       help={() => (help = true)}
       idle={reading && effective.autoHideBar && idle}
@@ -635,7 +644,7 @@
           images={effective.images}
           openNext={(a) => void openArticle(a.issue_id, a.id)}
           openOriginal={(figure) => void showOriginal(figure)}
-          paper={screen.toc.toc.issue.paper}
+          issue={screen.toc.toc.issue}
           copySource={settings.copySource}
           alwaysTools={settings.copyAlways}
           {bookmarked}

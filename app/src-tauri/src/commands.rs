@@ -107,11 +107,11 @@ pub(crate) struct BookmarkView {
     excerpt: String,
 }
 
-fn text(e: duibao_library::Error) -> String {
+pub(crate) fn text(e: duibao_library::Error) -> String {
     e.to_string()
 }
 
-fn library<'a>(state: &'a State<'_, AppState>) -> CmdResult<MutexGuard<'a, Library>> {
+pub(crate) fn library<'a>(state: &'a State<'_, AppState>) -> CmdResult<MutexGuard<'a, Library>> {
     match &state.library {
         Ok(mutex) => Ok(lock(mutex)),
         Err(reason) => Err(reason.clone()),

@@ -42,6 +42,8 @@ const issues: IssueView[] = Array.from({ length: 300 }, (_, i) => ({
   paper: "示例日报",
   date: new Date(Date.UTC(2030, 0, 1) - i * 86_400_000).toISOString().slice(0, 10),
   weekend: false,
+  volume: null,
+  number: null,
   article_count: 42,
   finished_count: i % 5,
   cover_path: "页面/封面.thumb.webp",
@@ -91,6 +93,8 @@ function article(id: number) {
         ? "What Happens Next"
         : Array.from({ length: 4 }, (_, j) => SENTENCES[(i + j) % SENTENCES.length]).join(" "),
   }));
+  // 表情、组合表情和数学字母在 UTF-16 里占多个单元，用来查标注偏移
+  paragraphs[1].text = `Tide 🌊 tables went up at the pier: the crew 👩‍🔬 measured 𝔸 and 𠮷 before seven. ${paragraphs[1].text}`;
   paragraphs.forEach((p, i) => (p.regions = [region(id % 1000, i)]));
   const figure = (fid: string, after: string | null): Figure => ({
     id: fid,
@@ -108,6 +112,7 @@ function article(id: number) {
       id,
       issue_id: issueId,
       article: {
+        slug: `A1-mock-${id}`,
         issue_date: issues[issueId - 1].date,
         page_label: e.page_label,
         section: e.section,

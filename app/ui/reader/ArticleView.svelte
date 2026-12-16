@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import Annotator from "../annotate/Annotator.svelte";
   import { fileSrc, saveProgress } from "./api.ts";
   import { copyText } from "./copy.ts";
   import ImageZoom from "./ImageZoom.svelte";
@@ -21,7 +22,7 @@
     type Box,
     type Place,
   } from "./progress.ts";
-  import type { ArticleEntry, ArticleView, Figure } from "./types.ts";
+  import type { ArticleEntry, ArticleView, Figure, IssueView } from "./types.ts";
 
   let {
     view,
@@ -30,7 +31,7 @@
     openNext,
     openOriginal,
     at,
-    paper,
+    issue,
     copySource,
     alwaysTools,
     bookmarked,
@@ -46,7 +47,7 @@
     openNext: (article: ArticleEntry) => void;
     /** 给了插图就翻到它那一版 */
     openOriginal: (figure?: Figure) => void;
-    paper: string;
+    issue: IssueView;
     copySource: boolean;
     alwaysTools: boolean;
     /** 已加书签的段落 */
@@ -82,11 +83,15 @@
   let copied = $state<string | null>(null);
   let zoomed = $state<Figure | null>(null);
 
-  async function copy(pid: string, text: string) {
+  function clip(text: string): Promise<void> {
     const source = copySource
-      ? { paper, date: article.issue_date, page: article.page_label, title: article.title }
+      ? { paper: issue.paper, date: article.issue_date, page: article.page_label, title: article.title }
       : null;
-    await navigator.clipboard.writeText(copyText(text, source));
+    return navigator.clipboard.writeText(copyText(text, source));
+  }
+
+  async function copy(pid: string, text: string) {
+    await clip(text);
     copied = pid;
     setTimeout(() => copied === pid && (copied = null), 1500);
   }
@@ -167,7 +172,7 @@
   }
 
   let scroller: HTMLDivElement;
-  let body: HTMLElement;
+  let body = $state.raw() as HTMLElement;
   let anchor: { pid: string; offset: number } | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: (() => void) | null = null;
@@ -197,6 +202,15 @@
       place: anchorOf(all, scroller.scrollTop),
       pid: currentPid(all, scroller.scrollTop),
     };
+  }
+
+  /** 标注列表里点「定位」：翻到或滚到那个范围。 */
+  function reveal(range: Range) {
+    const rect = range.getClientRects()[0];
+    if (!rect) return;
+    const box = scroller.getBoundingClientRect();
+    if (paged) goPage(pageOf(rect.left - box.left + scroller.scrollLeft, scroller.clientWidth));
+    else scroller.scrollTop += rect.top - box.top - scroller.clientHeight / 3;
   }
 
   function flush() {
@@ -318,6 +332,7 @@
   {/each}
 {/snippet}
 
+<div class="outer">
 <div class="view" class:paged {onwheel}>
 <div class="frame">
 {#if paged}
@@ -395,6 +410,15 @@
   </div>
 {/if}
 </div>
+<Annotator
+  {body}
+  record={view.record}
+  {issue}
+  seconds={progress?.total_seconds ?? 0}
+  copy={(text) => void clip(text)}
+  {reveal}
+/>
+</div>
 
 {#if zoomed}
   <ImageZoom
@@ -413,7 +437,14 @@
     min-height: 0;
     min-width: 0;
   }
+  .outer {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+  }
   .view {
+    flex: 1;
     height: 100%;
     flex-direction: column;
   }
@@ -506,6 +537,8 @@
     font-family: "Microsoft YaHei", system-ui, sans-serif;
     font-size: 18px;
     white-space: nowrap;
+    /* 跨段选文字时不把按钮上的字带进去 */
+    user-select: none;
   }
   .block.active .tools,
   .block.always .tools {

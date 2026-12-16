@@ -16,6 +16,7 @@
     focus,
     help,
     sidebar,
+    notes,
     idle,
   }: {
     settings: Settings;
@@ -31,6 +32,8 @@
     help: () => void;
     /** 文章页左侧的本期目录 */
     sidebar: { open: boolean; toggle: () => void } | null;
+    /** 文章页右侧的标注列表 */
+    notes: { open: boolean; live: number; stale: number; toggle: () => void } | null;
     /** 可以淡出了 */
     idle: boolean;
   } = $props();
@@ -55,6 +58,11 @@
     </button>
   {/if}
   {#if original}<button onclick={original}>原版</button>{/if}
+  {#if notes}
+    <button aria-pressed={notes.open} onclick={notes.toggle}>
+      标注（{notes.live}{notes.stale ? `，失效 ${notes.stale}` : ""}）
+    </button>
+  {/if}
   <span class="space"></span>
   <button onclick={() => fontBy(-FONT.step)} disabled={settings.fontSize <= FONT.min}>字号 A−</button>
   <button onclick={() => fontBy(FONT.step)} disabled={settings.fontSize >= FONT.max}>字号 A+</button>

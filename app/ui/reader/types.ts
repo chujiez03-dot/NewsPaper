@@ -7,6 +7,8 @@ export interface IssueView {
   paper: string;
   date: string;
   weekend: boolean;
+  volume: string | null;
+  number: string | null;
   article_count: number;
   finished_count: number;
   cover_path: string | null;
@@ -63,6 +65,8 @@ export interface Paragraph {
   id: string;
   kind: "body" | "subhead" | "pull_quote" | "list_item";
   text: string;
+  /** 在原版上的位置 */
+  regions?: SourceRegion[];
 }
 
 export interface Figure {
@@ -90,6 +94,7 @@ export interface BookmarkView {
 }
 
 export interface Article {
+  slug: string;
   issue_date: string;
   page_label: string;
   section: string;
@@ -106,6 +111,7 @@ export interface Progress {
   pid: string | null;
   fraction: number;
   finished: boolean;
+  total_seconds?: number;
 }
 
 export interface ArticleView {
