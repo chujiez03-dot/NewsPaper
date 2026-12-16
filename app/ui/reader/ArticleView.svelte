@@ -4,6 +4,15 @@
   import { copyText } from "./copy.ts";
   import ImageZoom from "./ImageZoom.svelte";
   import {
+    covers,
+    PAGE_GAP,
+    pagedFraction,
+    pageCount,
+    pageOf,
+    pidOnPage,
+    type Span,
+  } from "./paged.ts";
+  import {
     anchorOf,
     currentPid,
     fractionOf,
@@ -27,6 +36,8 @@
     bookmarked,
     toggleBookmark,
     images,
+    paged,
+    onPlace,
   }: {
     view: ArticleView;
     next: ArticleEntry | null;
@@ -41,6 +52,9 @@
     bookmarked: Set<string>;
     toggleBookmark: (pid: string) => void;
     images: "all" | "lead" | "none";
+    paged: boolean;
+    /** 当前段落变了（分屏里的原版跟着走） */
+    onPlace: (pid: string | null) => void;
     /** 从原版回来或点原版进来时要停的位置；不给就按阅读进度 */
     at?: Place;
   } = $props();
@@ -77,11 +91,72 @@
 
   function select(pid: string) {
     // 拖选文字不算点段落
-    if (!window.getSelection()?.toString()) selected = pid;
+    if (window.getSelection()?.toString()) return;
+    selected = pid;
+    onPlace(pid);
   }
+
+  /** 分页时的页号和总页数 */
+  let page = $state(0);
+  let pages = $state(1);
+  const step = () => scroller.clientWidth + PAGE_GAP;
+  const currentPage = () => Math.round(scroller.scrollLeft / step());
+
+  /** 元素的第一块和最后一块在第几页。跨页的段落有多块。 */
+  function pagesOf(el: HTMLElement): { first: number; last: number } {
+    const base = scroller.getBoundingClientRect().left - scroller.scrollLeft;
+    const rects = el.getClientRects();
+    const at = (r: DOMRect) => pageOf(r.left - base, scroller.clientWidth);
+    return { first: at(rects[0]), last: at(rects[rects.length - 1]) };
+  }
+
+  const spans = (): Span[] =>
+    [...body.querySelectorAll<HTMLElement>("[data-pid]")].map((el) => ({
+      pid: el.dataset.pid!,
+      ...pagesOf(el),
+    }));
+
+  function goPage(n: number) {
+    const total = pageCount(scroller.scrollWidth, scroller.clientWidth);
+    scroller.scrollLeft = Math.min(total - 1, Math.max(0, n)) * step();
+  }
+
+  const turn = (by: number) => goPage(currentPage() + by);
+
+  function onkeydown(e: KeyboardEvent) {
+    if (!paged || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (document.querySelector('[role="dialog"]')) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("input, select, textarea")) return;
+    if (e.key === "ArrowRight" || e.key === "PageDown") turn(1);
+    else if (e.key === "ArrowLeft" || e.key === "PageUp") turn(-1);
+    // 焦点在按钮上时空格是按按钮
+    else if (e.key === " " && !target.closest("button")) turn(e.shiftKey ? -1 : 1);
+    else if (e.key === "Home") goPage(0);
+    else if (e.key === "End") goPage(Infinity);
+    else return;
+    e.preventDefault();
+  }
+
+  let turned = 0;
+  function onwheel(e: WheelEvent) {
+    if (!paged || e.ctrlKey || !e.deltaY || Date.now() - turned < 250) return;
+    turned = Date.now();
+    turn(Math.sign(e.deltaY));
+  }
+
+  /** 分页时底栏按钮作用的段落：点过且在本页的，否则本页的段落。 */
+  let barPid = $state<string | null>(null);
+  const barText = $derived(article.paragraphs.find((p) => p.id === barPid)?.text);
 
   /** Ctrl+D 加书签的段落：点过且还在屏幕上的那段，否则当前段。 */
   export function bookmarkTarget(): string | null {
+    if (paged) {
+      const list = spans();
+      const at = currentPage();
+      const chosen = list.find((s) => s.pid === selected && covers(s, at));
+      return chosen?.pid ?? pidOnPage(list, at) ?? list[0]?.pid ?? null;
+    }
     const all = boxes();
     const chosen = all.find(
       (b) => b.pid === selected && b.bottom > 0 && b.top < scroller.clientHeight,
@@ -96,7 +171,8 @@
   let pending: (() => void) | null = null;
   /** 上次记位置时的版面尺寸，用来区分重排和滚动 */
   let shape = "";
-  const shapeNow = () => `${body.offsetHeight},${scroller.clientWidth},${scroller.clientHeight}`;
+  const shapeNow = () =>
+    `${paged},${scroller.scrollWidth},${body.offsetHeight},${scroller.clientWidth},${scroller.clientHeight}`;
 
   const element = (pid: string) => body.querySelector<HTMLElement>(`[data-pid="${pid}"]`);
 
@@ -110,6 +186,10 @@
 
   /** 当前位置（回来时用）和当前段落（原版里高亮）。 */
   export function position(): { place: Place; pid: string | null } {
+    if (paged) {
+      const pid = currentPage() > 0 ? bookmarkTarget() : null;
+      return { place: pid ? { pid, offset: 0 } : null, pid };
+    }
     const all = boxes();
     return {
       place: anchorOf(all, scroller.scrollTop),
@@ -128,8 +208,22 @@
     // 重排后迟到的滚动事件：先回到原段落，别拿偏掉的位置当锚点
     if (shape && shape !== shapeNow()) keepPlace();
     shape = shapeNow();
-    anchor = anchorOf(boxes(), scroller.scrollTop);
-    const fraction = fractionOf(scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight);
+    let fraction: number;
+    if (paged) {
+      // 焦点、拖选可能让横向停在两页中间
+      const at = currentPage();
+      if (Math.abs(scroller.scrollLeft - at * step()) > 1) goPage(at);
+      page = at;
+      pages = pageCount(scroller.scrollWidth, scroller.clientWidth);
+      const pid = at > 0 ? pidOnPage(spans(), at) : null;
+      anchor = pid ? { pid, offset: 0 } : null;
+      fraction = pagedFraction(at, pages);
+    } else {
+      anchor = anchorOf(boxes(), scroller.scrollTop);
+      fraction = fractionOf(scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight);
+    }
+    barPid = bookmarkTarget();
+    onPlace(barPid);
     const pid = anchor?.pid ?? null;
     pending = () => void saveProgress(record.id, pid, fraction, isFinished(fraction));
     clearTimeout(timer);
@@ -140,10 +234,28 @@
   function keepPlace() {
     shape = shapeNow();
     const el = anchor && element(anchor.pid);
+    if (paged) {
+      scroller.scrollTop = 0;
+      const at = currentPage();
+      // 本页还看得到这一段就不动
+      if (el && !covers({ pid: "", ...pagesOf(el) }, at)) goPage(pagesOf(el).first);
+      else goPage(at);
+      page = currentPage();
+      pages = pageCount(scroller.scrollWidth, scroller.clientWidth);
+      return;
+    }
+    scroller.scrollLeft = 0;
     if (!anchor || !el) return;
     const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     scroller.scrollTop += top - anchor.offset;
   }
+
+  // 改排版、图片、翻页方式后正文重排，但外框大小可能没变，要自己回到原处
+  const reflow = () => void tick().then(() => scroller && keepPlace());
+  $effect(() => {
+    void [paged, images, alwaysTools];
+    reflow();
+  });
 
   onMount(() => {
     let observer: ResizeObserver | undefined;
@@ -151,26 +263,36 @@
     void tick().then(() => {
       if (!alive) return;
       scroller.focus({ preventScroll: true });
-      if (resume) (body.querySelector(".marker") ?? element(resume))?.scrollIntoView();
+      const mark = resume && (body.querySelector<HTMLElement>(".marker") ?? element(resume));
       const target = start && element(start.pid);
-      if (start && target) {
-        target.scrollIntoView();
-        scroller.scrollTop -= start.offset;
+      if (paged) {
+        const goal = target || mark;
+        if (goal) goPage(pagesOf(goal).first);
+      } else {
+        if (mark) mark.scrollIntoView();
+        if (start && target) {
+          target.scrollIntoView();
+          scroller.scrollTop -= start.offset;
+        }
       }
       remember();
       observer = new ResizeObserver(keepPlace);
       observer.observe(body);
       observer.observe(scroller);
+      // 字号、行距等写在根元素的样式上
+      styles.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
     });
+    const styles = new MutationObserver(reflow);
     return () => {
       alive = false;
       observer?.disconnect();
+      styles.disconnect();
       flush();
     };
   });
 </script>
 
-<svelte:window onpagehide={flush} />
+<svelte:window onpagehide={flush} {onkeydown} />
 
 {#snippet figures(after: string | null)}
   {#each figuresAfter.get(after) ?? [] as f (f.id)}
@@ -181,8 +303,9 @@
           width={f.width_px}
           height={f.height_px}
           alt=""
-          loading="lazy"
+          loading={paged ? "eager" : "lazy"}
           decoding="async"
+          onload={() => paged && keepPlace()}
         />
       </button>
       {#if f.caption || f.credit}
@@ -192,6 +315,11 @@
   {/each}
 {/snippet}
 
+<div class="view" class:paged {onwheel}>
+<div class="frame">
+{#if paged}
+  <button class="edge" aria-label="上一页" onclick={() => turn(-1)} disabled={page <= 0}>‹</button>
+{/if}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="scroller" tabindex="0" bind:this={scroller} onscroll={remember}>
   <article lang="en" bind:this={body}>
@@ -246,6 +374,24 @@
     {/if}
   </article>
 </div>
+{#if paged}
+  <button class="edge" aria-label="下一页" onclick={() => turn(1)} disabled={page >= pages - 1}>›</button>
+{/if}
+</div>
+{#if paged}
+  <div class="bar">
+    <span>第 {page + 1} / {pages} 页</span>
+    {#if barPid && barText && (alwaysTools || selected === barPid)}
+      <button onclick={() => void copy(barPid!, barText)}>
+        {copied === barPid ? "已复制" : "复制本段"}
+      </button>
+      <button onclick={() => toggleBookmark(barPid!)}>
+        {bookmarked.has(barPid) ? "删书签" : "加书签"}
+      </button>
+    {/if}
+  </div>
+{/if}
+</div>
 
 {#if zoomed}
   <ImageZoom
@@ -258,7 +404,26 @@
 {/if}
 
 <style>
+  .view,
+  .frame {
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+  }
+  .view {
+    height: 100%;
+    flex-direction: column;
+  }
+  .frame {
+    flex: 1;
+    justify-content: center;
+    gap: 12px;
+  }
   .scroller {
+    flex: 1;
+    min-width: 0;
+    /* 整个阅读区拿焦点是为了键盘滚动和翻页，不画框 */
+    outline: none;
     container-type: inline-size;
     height: 100%;
     overflow-y: auto;
@@ -369,5 +534,59 @@
   .next {
     width: 100%;
     text-align: left;
+    break-inside: avoid;
+  }
+
+  /* 分页：正文排成横向多栏，滚动区一次只露一栏 */
+  .paged .frame {
+    padding: 8px 8px 0;
+  }
+  .paged .scroller {
+    overflow: hidden;
+    max-width: var(--reader-column, 32em);
+    font-size: var(--reader-font-size, 22px);
+  }
+  .paged article {
+    height: 100%;
+    max-width: none;
+    padding: 0;
+    columns: 1;
+    column-gap: 40px;
+    column-fill: auto;
+  }
+  .paged figure {
+    break-inside: avoid;
+  }
+  .paged img {
+    width: auto;
+    max-height: 50vh;
+  }
+  .paged .block {
+    padding-inline: 10px;
+  }
+  .paged .block.active {
+    background: var(--panel);
+  }
+  .paged .block.bookmarked {
+    box-shadow: inset 4px 0 0 var(--accent);
+  }
+  /* 分页时按钮在底栏，免得被挤到下一页看不见 */
+  .paged .block .tools {
+    display: none;
+  }
+  .edge {
+    flex: none;
+    align-self: stretch;
+    width: 56px;
+    font-size: 32px;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 12px;
+    min-height: 44px;
   }
 </style>

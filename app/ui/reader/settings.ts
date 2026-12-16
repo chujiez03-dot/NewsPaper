@@ -59,6 +59,10 @@ export interface Settings {
   /** null = 按内存大小自动决定 */
   animations: boolean | null;
   autoHideBar: boolean;
+  /** 分页阅读，否则滚动 */
+  paged: boolean;
+  /** 左右分屏：文章和原版并排 */
+  split: boolean;
 }
 
 /** 可以只给某一期改的项。 */
@@ -83,6 +87,8 @@ export const KEYS: Record<keyof Settings, string> = {
   nightTo: "ui.night_to",
   animations: "ui.animations",
   autoHideBar: "ui.auto_hide_bar",
+  paged: "reader.paged",
+  split: "reader.split",
 };
 
 export const DEFAULTS: Settings = {
@@ -104,6 +110,8 @@ export const DEFAULTS: Settings = {
   nightTo: 7,
   animations: null,
   autoHideBar: true,
+  paged: false,
+  split: false,
 };
 
 function clamp(value: number, range: { min: number; max: number }): number {
@@ -148,6 +156,8 @@ export function fromStored(stored: Record<string, unknown>): Settings {
     animations:
       typeof stored[KEYS.animations] === "boolean" ? (stored[KEYS.animations] as boolean) : null,
     autoHideBar: stored[KEYS.autoHideBar] !== false,
+    paged: stored[KEYS.paged] === true,
+    split: stored[KEYS.split] === true,
   };
 }
 

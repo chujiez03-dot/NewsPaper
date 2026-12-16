@@ -26,6 +26,7 @@
     type Settings,
   } from "./settings.ts";
   import Shelf from "./Shelf.svelte";
+  import SidePage from "./SidePage.svelte";
   import TocList from "./Toc.svelte";
   import TopBar from "./TopBar.svelte";
   import type {
@@ -229,6 +230,27 @@
     }
     override = { id, values };
   }
+
+  /** 分屏：当前段落、本期各版区域、内容区宽度 */
+  let sidePid = $state<string | null>(null);
+  let sideIndex = $state.raw<{ id: number; index: ArticleRegions[] } | null>(null);
+  let contentWidth = $state(0);
+  const splitOn = $derived(screen.name === "article" && effective.split && contentWidth >= 900);
+
+  $effect(() => {
+    const id = issueId;
+    if (!splitOn || id === null) return;
+    void regions(id).then((index) => index && (sideIndex = { id, index }));
+  });
+
+  const side = $derived.by(() => {
+    if (!splitOn || screen.name !== "article" || sideIndex?.id !== issueId) return null;
+    const { record, issue_dir } = screen.article;
+    const found = locate(sideIndex!.index, record.id, sidePid);
+    const label = found.label ?? record.article.page_label;
+    const page = screen.toc.toc.pages.find((p) => p.label === label);
+    return page ? { page, marks: found.regions, issueDir: issue_dir } : null;
+  });
 
   let focusMode = $state(false);
   let help = $state(false);
@@ -520,7 +542,7 @@
     </div>
   {/if}
 
-  <div class="content">
+  <div class="content" bind:clientWidth={contentWidth}>
     {#if screen.name === "shelf"}
       <Shelf
         {issues}
@@ -550,6 +572,8 @@
         />
       {/key}
     {:else if screen.name === "article"}
+      <div class="reading">
+      <div class="main">
       {#key screen.article}
         <ArticleViewer
           bind:this={articleView}
@@ -565,8 +589,20 @@
           alwaysTools={settings.copyAlways}
           {bookmarked}
           {toggleBookmark}
+          paged={effective.paged}
+          onPlace={(pid) => (sidePid = pid)}
         />
       {/key}
+      </div>
+      {#if side}
+        <SidePage
+          issueDir={side.issueDir}
+          page={side.page}
+          marks={side.marks}
+          open={() => void showOriginal()}
+        />
+      {/if}
+      </div>
     {:else}
       {#key screen}
         <OriginalView
@@ -599,6 +635,14 @@
     top: 8px;
     right: 24px;
     z-index: 5;
+  }
+  .reading {
+    display: flex;
+    height: 100%;
+  }
+  .main {
+    flex: 1;
+    min-width: 0;
   }
   .content {
     flex: 1;
