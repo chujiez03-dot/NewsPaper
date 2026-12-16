@@ -7,6 +7,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type {
   ArticleRegions,
   ArticleView,
+  BookmarkView,
   ImportOutcome,
   ImportProgress,
   IssueView,
@@ -29,6 +30,11 @@ export const getToc = (issueId: number) => call<TocView>("get_toc", { issueId })
 export const getArticle = (articleId: number) => call<ArticleView>("get_article", { articleId });
 export const pageRegions = (issueId: number) =>
   call<ArticleRegions[]>("page_regions", { issueId });
+export const listBookmarks = () => call<BookmarkView[]>("list_bookmarks");
+export const addBookmark = (articleId: number, pid: string, name: string) =>
+  call<number>("add_bookmark", { articleId, pid, name });
+export const deleteBookmark = (id: number) => call<void>("delete_bookmark", { id });
+export const restoreBookmark = (id: number) => call<void>("restore_bookmark", { id });
 export const saveProgress = (
   articleId: number,
   pid: string | null,

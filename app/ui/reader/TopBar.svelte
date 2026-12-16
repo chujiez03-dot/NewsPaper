@@ -67,6 +67,22 @@
       />
       显示「上次读到这里」
     </label>
+    <label class="line">
+      <input
+        type="checkbox"
+        checked={settings.copyAlways}
+        onchange={(e) => change({ ...settings, copyAlways: e.currentTarget.checked })}
+      />
+      段落按钮（复制、书签）一直显示
+    </label>
+    <label class="line">
+      <input
+        type="checkbox"
+        checked={settings.copySource}
+        onchange={(e) => change({ ...settings, copySource: e.currentTarget.checked })}
+      />
+      复制时附上出处
+    </label>
     <div class="line"><button onclick={() => (panel = false)}>关闭</button></div>
   </div>
 {/if}

@@ -19,6 +19,10 @@ export interface Settings {
   /** 从夜间模式切回来用哪个主题 */
   dayTheme: "light" | "sepia";
   lastReadMarker: boolean;
+  /** 复制段落时附上出处 */
+  copySource: boolean;
+  /** 段落按钮一直显示 */
+  copyAlways: boolean;
 }
 
 export const KEYS: Record<keyof Settings, string> = {
@@ -27,6 +31,8 @@ export const KEYS: Record<keyof Settings, string> = {
   theme: "ui.theme",
   dayTheme: "ui.day_theme",
   lastReadMarker: "reader.last_read_marker",
+  copySource: "reader.copy_source",
+  copyAlways: "reader.copy_always",
 };
 
 export const DEFAULTS: Settings = {
@@ -35,6 +41,8 @@ export const DEFAULTS: Settings = {
   theme: "light",
   dayTheme: "light",
   lastReadMarker: true,
+  copySource: false,
+  copyAlways: false,
 };
 
 function clamp(value: number, range: { min: number; max: number }): number {
@@ -55,6 +63,8 @@ export function fromStored(stored: Record<string, unknown>): Settings {
     theme: theme ?? DEFAULTS.theme,
     dayTheme: stored[KEYS.dayTheme] === "sepia" ? "sepia" : "light",
     lastReadMarker: stored[KEYS.lastReadMarker] !== false,
+    copySource: stored[KEYS.copySource] === true,
+    copyAlways: stored[KEYS.copyAlways] === true,
   };
 }
 

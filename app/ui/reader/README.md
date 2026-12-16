@@ -19,7 +19,7 @@
 |---|---|---|
 | 一 | 导入（最小版）、书架、目录、阅读、缩放、字号、主题、进度、广告页看图 | 完成 |
 | 二（第一批） | Tab 原版对照和段落高亮、缩放拖动、点原版跳文章 | 完成 |
-| 二（第二批） | 段落复制、图片放大、书签 | 未做 |
+| 二（第二批） | 段落复制、图片放大、书签 | 完成 |
 | 三 | 分页模式、行距字体等排版设置（含单期）、顶栏自动淡出、F1、跟随系统主题、低内存关动画、左右分屏 | 未做 |
 
 ## 文件
@@ -27,6 +27,8 @@
 |---|---|
 | `Reader.svelte` | 页面切换、设置、导入、快捷键 |
 | `Shelf` `Toc` `ArticleView` `OriginalView` `TopBar` `.svelte` | 各视图 |
+| `ImageZoom` `Bookmarks` `.svelte` | 插图全屏查看、书签页 |
+| `copy.ts` | 复制的文字和出处格式，有测试 |
 | `original.ts` | 坐标换算（pt → 150 dpi 像素）、点击命中、缩放，有测试 |
 | `VirtualList.svelte` + `virtual.ts` | 变高虚拟滚动（书架、目录） |
 | `api.ts` / `types.ts` | 命令封装；类型按契约手写 |
@@ -38,8 +40,9 @@
 ## 命令
 | 命令 | 用途 |
 |---|---|
-| `get_settings` `set_setting` | `ui.zoom` `ui.theme` `ui.day_theme` `reader.font_size` `reader.last_read_marker` |
+| `get_settings` `set_setting` | `ui.zoom` `ui.theme` `ui.day_theme` `reader.font_size` `reader.last_read_marker` `reader.copy_source` `reader.copy_always` |
 | `list_issues` `get_toc` `get_article` | 书架、目录、文章和进度 |
+| `list_bookmarks` `add_bookmark` `delete_bookmark` `restore_bookmark` | 书签 |
 | `page_regions` | 本期各文章和段落在版面上的区域 |
 | `save_progress` `last_read` | 上次读到这里、继续阅读 |
 | `import_pdfs`（事件 `import_progress`） | 依次导入 |
@@ -48,6 +51,7 @@
 
 ## 快捷键
 Ctrl + 加号 / 减号 / 0：界面缩放；Ctrl + 滚轮：文章里调字号，原版里缩放图片。
+Ctrl + D：给点过的段落（没点过就是当前段落）加书签。
 Tab：文章和原版之间切换（设置面板打开时 Tab 照常移动焦点，Shift+Tab 不受影响）。
 
 ## 原版页面的内存

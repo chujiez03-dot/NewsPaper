@@ -73,6 +73,19 @@ export interface Figure {
   height_px: number;
   caption: string | null;
   credit: string | null;
+  source: SourceRegion;
+}
+
+export interface BookmarkView {
+  id: number;
+  article_id: number | null;
+  issue_id: number | null;
+  pid: string;
+  name: string | null;
+  date: string;
+  page_label: string | null;
+  title: string | null;
+  excerpt: string;
 }
 
 export interface Article {

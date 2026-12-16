@@ -1,6 +1,6 @@
 // 开发专用假数据：内容全部是编造的，不取自任何报纸。只在普通浏览器里用。
 
-import type { ArticleEntry, Figure, IssueView, Paragraph, TocSection } from "./types.ts";
+import type { ArticleEntry, BookmarkView, Figure, IssueView, Paragraph, TocSection } from "./types.ts";
 
 const SENTENCES = [
   "The ferry company said it would add two morning sailings once the new pier opens.",
@@ -24,6 +24,7 @@ const SECTIONS = ["Local News", "Science Corner", "Weekend"];
 const settings: Record<string, unknown> = {};
 const progress = new Map<number, { pid: string | null; fraction: number; finished: boolean }>();
 let latest: number | null = null;
+let bookmarks: (BookmarkView & { deleted?: boolean })[] = [];
 
 function image(label: string, width: number, height: number): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#d8d2c4"/><text x="50%" y="50%" font-size="${width / 10}" text-anchor="middle" fill="#444">${label}</text></svg>`;
@@ -98,6 +99,7 @@ function article(id: number) {
     height_px: 560,
     caption: "An illustration made for testing.",
     credit: "Mock",
+    source: region(id % 1000, 0),
   });
   return {
     record: {
@@ -152,6 +154,30 @@ export async function call(command: string, args: Record<string, unknown>): Prom
       return toc(args.issueId as number);
     case "get_article":
       return article(args.articleId as number);
+    case "list_bookmarks":
+      return bookmarks.filter((b) => !b.deleted).reverse();
+    case "add_bookmark": {
+      const a = article(args.articleId as number).record;
+      const id = bookmarks.length + 1;
+      bookmarks.push({
+        id,
+        article_id: a.id,
+        issue_id: a.issue_id,
+        pid: args.pid as string,
+        name: (args.name as string) || null,
+        date: a.article.issue_date,
+        page_label: a.article.page_label,
+        title: a.article.title,
+        excerpt: a.article.paragraphs.find((p) => p.id === args.pid)?.text.slice(0, 90) ?? "",
+      });
+      return id;
+    }
+    case "delete_bookmark":
+    case "restore_bookmark":
+      bookmarks = bookmarks.map((b) =>
+        b.id === args.id ? { ...b, deleted: command === "delete_bookmark" } : b,
+      );
+      return;
     case "page_regions":
       return Array.from({ length: 8 }, (_, n) => {
         const a = article((args.issueId as number) * 1000 + n).record.article;

@@ -13,12 +13,14 @@ use tauri::{AppHandle, Emitter, Manager, State};
 type CmdResult<T> = Result<T, String>;
 
 /// 阅读器的全部设置项。
-const SETTING_KEYS: [&str; 5] = [
+const SETTING_KEYS: [&str; 7] = [
     "ui.zoom",
     "ui.theme",
     "ui.day_theme",
     "reader.font_size",
     "reader.last_read_marker",
+    "reader.copy_source",
+    "reader.copy_always",
 ];
 
 #[derive(Serialize)]
@@ -64,6 +66,21 @@ pub(crate) struct ArticleRegions {
     article_id: i64,
     regions: Vec<SourceRegion>,
     paragraphs: Vec<ParagraphRegions>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct BookmarkView {
+    id: i64,
+    /// 文章所在的期已删除时两个 id 都为 None
+    article_id: Option<i64>,
+    issue_id: Option<i64>,
+    pid: String,
+    name: Option<String>,
+    date: String,
+    page_label: Option<String>,
+    title: Option<String>,
+    /// 段落开头几个词
+    excerpt: String,
 }
 
 fn text(e: duibao_library::Error) -> String {
@@ -116,6 +133,36 @@ pub(crate) fn regions_of_issue(lib: &Library, issue_id: i64) -> CmdResult<Vec<Ar
                         regions: p.regions,
                     })
                     .collect(),
+            })
+        })
+        .collect()
+}
+
+/// 书签页按添加时间倒序。
+pub(crate) fn bookmark_views(lib: &Library) -> CmdResult<Vec<BookmarkView>> {
+    lib.bookmarks()
+        .map_err(text)?
+        .into_iter()
+        .map(|b| {
+            let record = match b.article_id {
+                Some(id) => Some(lib.article(id).map_err(text)?),
+                None => None,
+            };
+            let excerpt = record
+                .as_ref()
+                .and_then(|r| r.article.paragraphs.iter().find(|p| p.id == b.pid))
+                .map(|p| p.text.chars().take(90).collect())
+                .unwrap_or_default();
+            Ok(BookmarkView {
+                id: b.id,
+                article_id: b.article_id,
+                issue_id: record.map(|r| r.issue_id),
+                pid: b.pid,
+                name: b.name,
+                date: b.source.date,
+                page_label: b.source.page_label,
+                title: b.source.title,
+                excerpt,
             })
         })
         .collect()
@@ -191,6 +238,34 @@ pub(crate) async fn get_article(
 }
 
 #[tauri::command]
+pub(crate) async fn list_bookmarks(state: State<'_, AppState>) -> CmdResult<Vec<BookmarkView>> {
+    bookmark_views(&*library(&state)?)
+}
+
+#[tauri::command]
+pub(crate) async fn add_bookmark(
+    state: State<'_, AppState>,
+    article_id: i64,
+    pid: String,
+    name: Option<String>,
+) -> CmdResult<i64> {
+    let name = name.as_deref().map(str::trim).filter(|n| !n.is_empty());
+    library(&state)?
+        .add_bookmark(article_id, &pid, name)
+        .map_err(text)
+}
+
+#[tauri::command]
+pub(crate) async fn delete_bookmark(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    library(&state)?.delete_bookmark(id).map_err(text)
+}
+
+#[tauri::command]
+pub(crate) async fn restore_bookmark(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    library(&state)?.restore_bookmark(id).map_err(text)
+}
+
+#[tauri::command]
 pub(crate) async fn page_regions(
     state: State<'_, AppState>,
     issue_id: i64,
@@ -255,7 +330,75 @@ pub(crate) async fn import_pdfs(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use duibao_contracts::article::{Article, Paragraph, ParagraphKind};
+    use duibao_contracts::issue::IssueManifest;
+    use duibao_library::Stage;
     use serde_json::json;
+
+    /// 编造的一期：一篇一段的文章。
+    fn issue_with_one_article(dir: &std::path::Path, lib: &mut Library) -> i64 {
+        let pdf = dir.join("in.pdf");
+        std::fs::write(&pdf, "假 PDF").unwrap();
+        let Stage::New(staging) = lib.stage(&pdf).unwrap() else {
+            panic!("不该重复");
+        };
+        let article = Article {
+            schema_version: 1,
+            slug: "A1-test".into(),
+            issue_date: "2030-01-01".into(),
+            page_label: "A1".into(),
+            section: "Test".into(),
+            title: "A Made-Up Title".into(),
+            subtitle: None,
+            authors: Vec::new(),
+            regions: Vec::new(),
+            paragraphs: vec![Paragraph {
+                id: "p1".into(),
+                kind: ParagraphKind::Body,
+                text: "A made-up paragraph.".into(),
+                regions: Vec::new(),
+            }],
+            figures: Vec::new(),
+            word_count: 3,
+            confidence: 1.0,
+            warnings: Vec::new(),
+        };
+        let manifest = IssueManifest {
+            schema_version: 1,
+            paper: "示例日报".into(),
+            date: "2030-01-01".into(),
+            weekend: false,
+            volume: None,
+            number: None,
+            sections: Vec::new(),
+            whats_news: Vec::new(),
+            pages: Vec::new(),
+        };
+        lib.commit(staging, &manifest, &[article]).unwrap()
+    }
+
+    #[test]
+    fn bookmarks_list_delete_restore() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = Library::open(dir.path().join("库")).unwrap();
+        let issue = issue_with_one_article(dir.path(), &mut lib);
+        let article = lib.toc(issue).unwrap().sections[0].articles[0].id;
+        let id = lib.add_bookmark(article, "p1", Some("记一下")).unwrap();
+
+        let views = bookmark_views(&lib).unwrap();
+        assert_eq!(views[0].issue_id, Some(issue));
+        assert_eq!(views[0].excerpt, "A made-up paragraph.");
+        assert_eq!(views[0].name.as_deref(), Some("记一下"));
+        lib.delete_bookmark(id).unwrap();
+        assert!(bookmark_views(&lib).unwrap().is_empty());
+        lib.restore_bookmark(id).unwrap();
+
+        // 删掉整期后书签还在，只是打不开
+        lib.delete_issue(issue).unwrap();
+        let views = bookmark_views(&lib).unwrap();
+        assert_eq!((views[0].article_id, views[0].issue_id), (None, None));
+        assert_eq!(views[0].title.as_deref(), Some("A Made-Up Title"));
+    }
 
     #[test]
     fn settings_round_trip_and_reject_unknown_keys() {

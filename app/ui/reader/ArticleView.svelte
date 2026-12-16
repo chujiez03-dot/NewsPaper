@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { fileSrc, saveProgress } from "./api.ts";
+  import { copyText } from "./copy.ts";
+  import ImageZoom from "./ImageZoom.svelte";
   import {
     anchorOf,
     currentPid,
@@ -19,12 +21,24 @@
     openNext,
     openOriginal,
     at,
+    paper,
+    copySource,
+    alwaysTools,
+    bookmarked,
+    toggleBookmark,
   }: {
     view: ArticleView;
     next: ArticleEntry | null;
     marker: boolean;
     openNext: (article: ArticleEntry) => void;
-    openOriginal: () => void;
+    /** 给了插图就翻到它那一版 */
+    openOriginal: (figure?: Figure) => void;
+    paper: string;
+    copySource: boolean;
+    alwaysTools: boolean;
+    /** 已加书签的段落 */
+    bookmarked: Set<string>;
+    toggleBookmark: (pid: string) => void;
     /** 从原版回来或点原版进来时要停的位置；不给就按阅读进度 */
     at?: Place;
   } = $props();
@@ -39,6 +53,34 @@
   const figuresAfter = new Map<string | null, Figure[]>();
   for (const f of article.figures) {
     figuresAfter.set(f.after_paragraph, [...(figuresAfter.get(f.after_paragraph) ?? []), f]);
+  }
+
+  /** 点过的段落：显示它的按钮，Ctrl+D 也加在它上面 */
+  let selected = $state<string | null>(null);
+  let copied = $state<string | null>(null);
+  let zoomed = $state<Figure | null>(null);
+
+  async function copy(pid: string, text: string) {
+    const source = copySource
+      ? { paper, date: article.issue_date, page: article.page_label, title: article.title }
+      : null;
+    await navigator.clipboard.writeText(copyText(text, source));
+    copied = pid;
+    setTimeout(() => copied === pid && (copied = null), 1500);
+  }
+
+  function select(pid: string) {
+    // 拖选文字不算点段落
+    if (!window.getSelection()?.toString()) selected = pid;
+  }
+
+  /** Ctrl+D 加书签的段落：点过且还在屏幕上的那段，否则当前段。 */
+  export function bookmarkTarget(): string | null {
+    const all = boxes();
+    const chosen = all.find(
+      (b) => b.pid === selected && b.bottom > 0 && b.top < scroller.clientHeight,
+    );
+    return chosen?.pid ?? currentPid(all, scroller.scrollTop) ?? all[0]?.pid ?? null;
   }
 
   let scroller: HTMLDivElement;
@@ -127,14 +169,16 @@
 {#snippet figures(after: string | null)}
   {#each figuresAfter.get(after) ?? [] as f (f.id)}
     <figure>
-      <img
-        src={fileSrc(issue_dir, f.path)}
-        width={f.width_px}
-        height={f.height_px}
-        alt=""
-        loading="lazy"
-        decoding="async"
-      />
+      <button class="zoom" aria-label="放大图片" onclick={() => (zoomed = f)}>
+        <img
+          src={fileSrc(issue_dir, f.path)}
+          width={f.width_px}
+          height={f.height_px}
+          alt=""
+          loading="lazy"
+          decoding="async"
+        />
+      </button>
       {#if f.caption || f.credit}
         <figcaption>{f.caption ?? ""} <small>{f.credit ?? ""}</small></figcaption>
       {/if}
@@ -154,7 +198,7 @@
     {#if article.confidence < 0.7}
       <p class="warning" lang="zh-CN">
         ● 排版可能有误，可对照原版。
-        <button onclick={openOriginal}>看原版</button>
+        <button onclick={() => openOriginal()}>看原版</button>
       </p>
     {/if}
     {@render figures(null)}
@@ -163,15 +207,32 @@
         <div class="marker" lang="zh-CN">— 上次读到这里 —</div>
       {/if}
       <!-- 段落元素里只能有 Paragraph.text，不能加空白或按钮（标注按偏移定位） -->
-      {#if p.kind === "subhead"}
-        <h2 data-pid={p.id}>{p.text}</h2>
-      {:else if p.kind === "pull_quote"}
-        <blockquote data-pid={p.id}>{p.text}</blockquote>
-      {:else if p.kind === "list_item"}
-        <ul><li data-pid={p.id}>{p.text}</li></ul>
-      {:else}
-        <p data-pid={p.id}>{p.text}</p>
-      {/if}
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div
+        class="block"
+        class:active={selected === p.id}
+        class:always={alwaysTools}
+        class:bookmarked={bookmarked.has(p.id)}
+        onclick={() => select(p.id)}
+      >
+        {#if p.kind === "subhead"}
+          <h2 data-pid={p.id}>{p.text}</h2>
+        {:else if p.kind === "pull_quote"}
+          <blockquote data-pid={p.id}>{p.text}</blockquote>
+        {:else if p.kind === "list_item"}
+          <ul><li data-pid={p.id}>{p.text}</li></ul>
+        {:else}
+          <p data-pid={p.id}>{p.text}</p>
+        {/if}
+        <div class="tools" lang="zh-CN">
+          <button onclick={() => void copy(p.id, p.text)}>
+            {copied === p.id ? "已复制" : "复制"}
+          </button>
+          <button onclick={() => toggleBookmark(p.id)}>
+            {bookmarked.has(p.id) ? "删书签" : "加书签"}
+          </button>
+        </div>
+      </div>
       {@render figures(p.id)}
     {/each}
     {#if next}
@@ -180,8 +241,19 @@
   </article>
 </div>
 
+{#if zoomed}
+  <ImageZoom
+    src={fileSrc(issue_dir, zoomed.path)}
+    width={zoomed.width_px}
+    caption={zoomed.caption}
+    close={() => (zoomed = null)}
+    original={() => openOriginal(zoomed!)}
+  />
+{/if}
+
 <style>
   .scroller {
+    container-type: inline-size;
     height: 100%;
     overflow-y: auto;
     overflow-anchor: none;
@@ -233,6 +305,56 @@
   @keyframes fade {
     to {
       opacity: 0.35;
+    }
+  }
+  .zoom {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: zoom-in;
+  }
+  .block {
+    position: relative;
+  }
+  .block.bookmarked {
+    box-shadow: -8px 0 0 var(--accent);
+  }
+  /* 窄窗口：按钮排在段落下面，点段落才出现 */
+  .tools {
+    display: none;
+    justify-content: flex-end;
+    gap: 8px;
+    font-family: "Microsoft YaHei", system-ui, sans-serif;
+    font-size: 18px;
+    white-space: nowrap;
+  }
+  .block.active .tools,
+  .block.always .tools {
+    display: flex;
+  }
+  /* 宽窗口：放在段落右侧的留白里，出现时不挤动正文 */
+  @container (min-width: 900px) {
+    article {
+      padding-right: 130px;
+    }
+    .tools {
+      display: flex;
+      flex-direction: column;
+      position: absolute;
+      top: 0;
+      left: 100%;
+      padding-left: 14px;
+      visibility: hidden;
+    }
+    .block:hover .tools,
+    .block.active .tools,
+    .block.always .tools {
+      visibility: visible;
+    }
+    .block.always {
+      min-height: 104px;
     }
   }
   .next {

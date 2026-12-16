@@ -10,6 +10,7 @@
     openIssue,
     openArticle,
     importFiles,
+    openBookmarks,
     busy,
   }: {
     issues: IssueView[];
@@ -18,6 +19,7 @@
     openIssue: (id: number) => void;
     openArticle: (issueId: number, articleId: number) => void;
     importFiles: () => void;
+    openBookmarks: () => void;
     busy: boolean;
   } = $props();
 
@@ -57,6 +59,7 @@
       {:else}
         <div class="head">
           <button class="primary" onclick={importFiles} disabled={busy}>导入报纸</button>
+          <button onclick={openBookmarks}>书签</button>
           {#if resume}
             <button class="primary" onclick={() => openArticle(resume.issue_id, resume.article_id)}>
               继续阅读：{resume.title}
