@@ -70,12 +70,18 @@ fn is_crossword(text: &str) -> bool {
     has("Across") && has("Down")
 }
 
-/// 版号形如 A1、B12、R6。
+/// 版号形如 A1、B12、R6；插页在后面加字母，如 A6A。
 fn is_label(s: &str) -> bool {
-    let mut chars = s.chars();
+    let mut chars = main_label(s).chars();
     chars.next().is_some_and(|c| c.is_ascii_uppercase())
         && (1..=2).contains(&chars.as_str().len())
         && chars.all(|c| c.is_ascii_digit())
+}
+
+/// 去掉插页的字母后缀："A6A" → "A6"。
+fn main_label(s: &str) -> &str {
+    s.strip_suffix(|c: char| c.is_ascii_uppercase())
+        .unwrap_or(s)
 }
 
 /// 在页眉里找 "A2 | Wednesday, … 2026" 或 "… 2026 | A3"。
@@ -103,7 +109,7 @@ pub(crate) fn unique_label(found: Option<String>, used: &[String]) -> String {
     let next = match used.last() {
         None => Some("A1".to_string()),
         Some(prev) if is_label(prev) => {
-            let (letter, n) = prev.split_at(1);
+            let (letter, n) = main_label(prev).split_at(1);
             n.parse::<u32>().ok().map(|n| format!("{letter}{}", n + 1))
         }
         Some(_) => None,
@@ -165,5 +171,44 @@ mod tests {
         assert_eq!(unique_label(None, &used), "A3");
         assert_eq!(unique_label(Some("A2".into()), &used), "A3");
         assert_eq!(unique_label(None, &[]), "A1");
+    }
+
+    #[test]
+    fn inserted_pages_keep_their_suffix() {
+        let header = |text: &str| {
+            let rect = Rect {
+                x: 0.0,
+                y: 20.0,
+                width: 160.0,
+                height: 8.0,
+            };
+            label(&[TextLine {
+                rect,
+                spans: vec![duibao_contracts::page::TextSpan {
+                    text: text.into(),
+                    rect,
+                    font: String::new(),
+                    size_pt: 8.0,
+                    color: String::new(),
+                    rotation_deg: 0.0,
+                }],
+            }])
+        };
+        assert_eq!(
+            header("Monday, March 2, 2026 | A6A").as_deref(),
+            Some("A6A")
+        );
+        assert_eq!(
+            header("A12B | Monday, March 2, 2026").as_deref(),
+            Some("A12B")
+        );
+        assert_eq!(header("Monday, March 2, 2026 | A6AB"), None);
+
+        let mut used = vec!["A6".to_string()];
+        for found in ["A6A", "A6B", "A7"] {
+            used.push(unique_label(Some(found.into()), &used));
+        }
+        assert_eq!(used, ["A6", "A6A", "A6B", "A7"]);
+        assert_eq!(unique_label(None, &used[..3]), "A7");
     }
 }
