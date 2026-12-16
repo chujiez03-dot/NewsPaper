@@ -1,0 +1,12 @@
+[package]
+name = "duibao-contracts"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true
+schemars.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+rusqlite = { version = "0.40", features = ["bundled"] }

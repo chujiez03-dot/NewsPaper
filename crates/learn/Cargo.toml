@@ -1,0 +1,6 @@
+[package]
+name = "duibao-learn"
+version.workspace = true
+edition.workspace = true
+# 开工时按需添加：duibao-contracts = { path = "../contracts" }
+[dependencies]

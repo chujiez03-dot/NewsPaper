@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Article",
+  "type": "object",
+  "properties": {
+    "authors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "confidence": {
+      "description": "0.0–1.0，低分时界面显示小黄点",
+      "type": "number",
+      "format": "float"
+    },
+    "figures": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Figure"
+      }
+    },
+    "issue_date": {
+      "type": "string"
+    },
+    "page_label": {
+      "description": "起始版号",
+      "type": "string"
+    },
+    "paragraphs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Paragraph"
+      }
+    },
+    "regions": {
+      "description": "整篇在原版上占的区域（含跳版部分）",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SourceRegion"
+      }
+    },
+    "schema_version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "section": {
+      "description": "版块，如 \"U.S. News\"",
+      "type": "string"
+    },
+    "slug": {
+      "description": "期内唯一：版号 + 英文标题缩写，如 \"A1-sample-headline-one\"",
+      "type": "string"
+    },
+    "subtitle": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "type": "string"
+    },
+    "warnings": {
+      "description": "低分原因，如 \"jump_unmatched\"",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "word_count": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "schema_version",
+    "slug",
+    "issue_date",
+    "page_label",
+    "section",
+    "title",
+    "authors",
+    "regions",
+    "paragraphs",
+    "figures",
+    "word_count",
+    "confidence",
+    "warnings"
+  ],
+  "$defs": {
+    "Figure": {
+      "description": "插图（照片、图表），连同说明和署名。",
+      "type": "object",
+      "properties": {
+        "after_paragraph": {
+          "description": "插在哪个段落之后；null 表示放在正文之前",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "credit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "height_px": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "description": "文章内唯一：\"f1\"",
+          "type": "string"
+        },
+        "is_lead": {
+          "description": "主图放在标题和导语之后",
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/FigureKind"
+        },
+        "path": {
+          "description": "裁图路径，相对本期文件夹",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRegion"
+        },
+        "width_px": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "is_lead",
+        "path",
+        "width_px",
+        "height_px",
+        "source"
+      ]
+    },
+    "FigureKind": {
+      "type": "string",
+      "enum": [
+        "photo",
+        "chart"
+      ]
+    },
+    "Paragraph": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "文章内稳定 ID：\"p1\"、\"p2\"…… 生成后不重排、不复用",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ParagraphKind"
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceRegion"
+          }
+        },
+        "text": {
+          "description": "纯文本；字符位置按 Unicode 码点计",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "text",
+        "regions"
+      ]
+    },
+    "ParagraphKind": {
+      "type": "string",
+      "enum": [
+        "body",
+        "subhead",
+        "pull_quote",
+        "list_item"
+      ]
+    },
+    "Rect": {
+      "description": "页面坐标，单位 pt（1/72 英寸）；原点在页面左上角，y 向下。",
+      "type": "object",
+      "properties": {
+        "height": {
+          "type": "number",
+          "format": "float"
+        },
+        "width": {
+          "type": "number",
+          "format": "float"
+        },
+        "x": {
+          "type": "number",
+          "format": "float"
+        },
+        "y": {
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    },
+    "SourceRegion": {
+      "description": "原版上的一块区域，用于原版对照和定位。",
+      "type": "object",
+      "properties": {
+        "page_label": {
+          "description": "版号，如 \"A1\"",
+          "type": "string"
+        },
+        "rect": {
+          "$ref": "#/$defs/Rect"
+        }
+      },
+      "required": [
+        "page_label",
+        "rect"
+      ]
+    }
+  }
+}

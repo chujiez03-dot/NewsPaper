@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PageDocument",
+  "type": "object",
+  "properties": {
+    "blocks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TextBlock"
+      }
+    },
+    "height_pt": {
+      "type": "number",
+      "format": "float"
+    },
+    "image_path": {
+      "type": "string"
+    },
+    "images": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ImageRegion"
+      }
+    },
+    "issue_date": {
+      "description": "\"2026-12-16\"；周末版用周六日期",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/PageKind"
+    },
+    "label": {
+      "description": "版号，如 \"A1\"",
+      "type": "string"
+    },
+    "pdf_page_index": {
+      "description": "PDF 里的页序号，从 0 开始",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "schema_version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "spread_half": {
+      "description": "跨页大图版拆成两个页面对象时标明左右，否则为 null",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpreadHalf"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "text_source": {
+      "$ref": "#/$defs/TextSource"
+    },
+    "thumbnail_path": {
+      "description": "相对本期文件夹的路径",
+      "type": "string"
+    },
+    "width_pt": {
+      "type": "number",
+      "format": "float"
+    }
+  },
+  "required": [
+    "schema_version",
+    "issue_date",
+    "pdf_page_index",
+    "label",
+    "width_pt",
+    "height_pt",
+    "kind",
+    "text_source",
+    "blocks",
+    "images",
+    "thumbnail_path",
+    "image_path"
+  ],
+  "$defs": {
+    "ImageRegion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "页内唯一，如 \"i1\"",
+          "type": "string"
+        },
+        "rect": {
+          "$ref": "#/$defs/Rect"
+        }
+      },
+      "required": [
+        "id",
+        "rect"
+      ]
+    },
+    "PageKind": {
+      "oneOf": [
+        {
+          "description": "进入重排",
+          "type": "string",
+          "const": "news"
+        },
+        {
+          "description": "行情数据页，只保留原版图片",
+          "type": "string",
+          "const": "data"
+        },
+        {
+          "description": "整版广告，默认隐藏",
+          "type": "string",
+          "const": "ad"
+        },
+        {
+          "description": "填字游戏等其他不适合重排的页",
+          "type": "string",
+          "const": "other"
+        }
+      ]
+    },
+    "Rect": {
+      "description": "页面坐标，单位 pt（1/72 英寸）；原点在页面左上角，y 向下。",
+      "type": "object",
+      "properties": {
+        "height": {
+          "type": "number",
+          "format": "float"
+        },
+        "width": {
+          "type": "number",
+          "format": "float"
+        },
+        "x": {
+          "type": "number",
+          "format": "float"
+        },
+        "y": {
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    },
+    "SpreadHalf": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right"
+      ]
+    },
+    "TextBlock": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "页内唯一，如 \"b1\"",
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TextLine"
+          }
+        },
+        "rect": {
+          "$ref": "#/$defs/Rect"
+        }
+      },
+      "required": [
+        "id",
+        "rect",
+        "lines"
+      ]
+    },
+    "TextLine": {
+      "type": "object",
+      "properties": {
+        "rect": {
+          "$ref": "#/$defs/Rect"
+        },
+        "spans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TextSpan"
+          }
+        }
+      },
+      "required": [
+        "rect",
+        "spans"
+      ]
+    },
+    "TextSource": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "text_layer",
+            "ocr"
+          ]
+        },
+        {
+          "description": "乱码或缺字且 OCR 不可用",
+          "type": "string",
+          "const": "none"
+        }
+      ]
+    },
+    "TextSpan": {
+      "description": "一行内字体、字号、颜色、角度都相同的连续文字。",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "\"#rrggbb\"",
+          "type": "string"
+        },
+        "font": {
+          "description": "PDF 字体名，去掉子集前缀",
+          "type": "string"
+        },
+        "rect": {
+          "$ref": "#/$defs/Rect"
+        },
+        "rotation_deg": {
+          "description": "顺时针角度；斜向水印靠它识别",
+          "type": "number",
+          "format": "float"
+        },
+        "size_pt": {
+          "type": "number",
+          "format": "float"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "rect",
+        "font",
+        "size_pt",
+        "color",
+        "rotation_deg"
+      ]
+    }
+  }
+}

@@ -1,0 +1,327 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Annotation",
+  "type": "object",
+  "properties": {
+    "color": {
+      "description": "划线必有颜色；整篇、整期笔记为 null",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Color"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "created_at": {
+      "description": "RFC 3339 UTC",
+      "type": "string"
+    },
+    "deleted_at": {
+      "description": "软删除，支持撤销",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "id": {
+      "description": "UUID",
+      "type": "string"
+    },
+    "note_markdown": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "permalink": {
+      "description": "见 docs/contracts/README.md「永久链接」",
+      "type": "string"
+    },
+    "reading_seconds": {
+      "description": "创建时本篇已累计的阅读时长",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "schema_version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "source": {
+      "description": "创建时的出处快照，重新识别版面后仍可引用",
+      "$ref": "#/$defs/Source"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "target": {
+      "$ref": "#/$defs/Target"
+    },
+    "updated_at": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "target",
+    "tags",
+    "source",
+    "reading_seconds",
+    "created_at",
+    "updated_at",
+    "permalink"
+  ],
+  "$defs": {
+    "Color": {
+      "type": "object",
+      "properties": {
+        "hex": {
+          "type": "string"
+        },
+        "hotkey": {
+          "description": "1–9",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "id": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "name": {
+          "type": "string"
+        },
+        "style": {
+          "$ref": "#/$defs/MarkStyle"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "hex",
+        "style"
+      ]
+    },
+    "MarkStyle": {
+      "type": "string",
+      "enum": [
+        "highlight",
+        "underline",
+        "wavy"
+      ]
+    },
+    "Position": {
+      "type": "object",
+      "properties": {
+        "offset": {
+          "description": "段内偏移，按 Unicode 码点计",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "paragraph_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "paragraph_id",
+        "offset"
+      ]
+    },
+    "Rect": {
+      "description": "页面坐标，单位 pt（1/72 英寸）；原点在页面左上角，y 向下。",
+      "type": "object",
+      "properties": {
+        "height": {
+          "type": "number",
+          "format": "float"
+        },
+        "width": {
+          "type": "number",
+          "format": "float"
+        },
+        "x": {
+          "type": "number",
+          "format": "float"
+        },
+        "y": {
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "article_slug": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "date": {
+          "type": "string"
+        },
+        "number": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page_label": {
+          "description": "整期笔记时以下字段为空",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "paper": {
+          "type": "string"
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceRegion"
+          }
+        },
+        "section": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subtitle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "volume": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "paper",
+        "date",
+        "authors",
+        "regions"
+      ]
+    },
+    "SourceRegion": {
+      "description": "原版上的一块区域，用于原版对照和定位。",
+      "type": "object",
+      "properties": {
+        "page_label": {
+          "description": "版号，如 \"A1\"",
+          "type": "string"
+        },
+        "rect": {
+          "$ref": "#/$defs/Rect"
+        }
+      },
+      "required": [
+        "page_label",
+        "rect"
+      ]
+    },
+    "Target": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "anchored": {
+              "description": "重新识别后找不到原文时为 false",
+              "type": "boolean"
+            },
+            "end": {
+              "description": "不含该位置",
+              "$ref": "#/$defs/Position"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "quote": {
+              "description": "原文片段，以及前后各约 30 个字符，用于重新定位",
+              "type": "string"
+            },
+            "scope": {
+              "type": "string",
+              "const": "range"
+            },
+            "start": {
+              "$ref": "#/$defs/Position"
+            },
+            "suffix": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "scope",
+            "start",
+            "end",
+            "quote",
+            "prefix",
+            "suffix",
+            "anchored"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "type": "string",
+              "const": "article"
+            }
+          },
+          "required": [
+            "scope"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "type": "string",
+              "const": "issue"
+            }
+          },
+          "required": [
+            "scope"
+          ]
+        }
+      ]
+    }
+  }
+}

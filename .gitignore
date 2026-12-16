@@ -1,0 +1,9 @@
+﻿fixtures/
+*.pdf
+.env
+
+# 构建产物
+target/
+node_modules/
+app/dist/
+app/src-tauri/gen/

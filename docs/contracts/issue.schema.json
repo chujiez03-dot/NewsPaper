@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IssueManifest",
+  "type": "object",
+  "properties": {
+    "date": {
+      "description": "\"2026-12-16\"；周末版用周六日期",
+      "type": "string"
+    },
+    "number": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PageSummary"
+      }
+    },
+    "paper": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "sections": {
+      "description": "按版面顺序",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Section"
+      }
+    },
+    "volume": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "weekend": {
+      "type": "boolean"
+    },
+    "whats_news": {
+      "description": "头版 What's News 摘要",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "paper",
+    "date",
+    "weekend",
+    "sections",
+    "whats_news",
+    "pages"
+  ],
+  "$defs": {
+    "PageKind": {
+      "oneOf": [
+        {
+          "description": "进入重排",
+          "type": "string",
+          "const": "news"
+        },
+        {
+          "description": "行情数据页，只保留原版图片",
+          "type": "string",
+          "const": "data"
+        },
+        {
+          "description": "整版广告，默认隐藏",
+          "type": "string",
+          "const": "ad"
+        },
+        {
+          "description": "填字游戏等其他不适合重排的页",
+          "type": "string",
+          "const": "other"
+        }
+      ]
+    },
+    "PageSummary": {
+      "type": "object",
+      "properties": {
+        "image_path": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/PageKind"
+        },
+        "label": {
+          "type": "string"
+        },
+        "thumbnail_path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "kind",
+        "thumbnail_path",
+        "image_path"
+      ]
+    },
+    "Section": {
+      "type": "object",
+      "properties": {
+        "article_slugs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "article_slugs"
+      ]
+    }
+  }
+}
