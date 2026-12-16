@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 type CmdResult<T> = Result<T, String>;
 
 /// 阅读器的全部设置项。
-const SETTING_KEYS: [&str; 7] = [
+const SETTING_KEYS: [&str; 18] = [
     "ui.zoom",
     "ui.theme",
     "ui.day_theme",
@@ -21,6 +21,27 @@ const SETTING_KEYS: [&str; 7] = [
     "reader.last_read_marker",
     "reader.copy_source",
     "reader.copy_always",
+    "reader.line_height",
+    "reader.para_gap",
+    "reader.margin",
+    "reader.font",
+    "reader.images",
+    "ui.theme_mode",
+    "ui.night_theme",
+    "ui.night_from",
+    "ui.night_to",
+    "ui.animations",
+    "ui.auto_hide_bar",
+];
+
+/// 可以单独给某一期改的项（排版和图片）。
+const ISSUE_KEYS: [&str; 6] = [
+    "reader.font_size",
+    "reader.line_height",
+    "reader.para_gap",
+    "reader.margin",
+    "reader.font",
+    "reader.images",
 ];
 
 #[derive(Serialize)]
@@ -113,6 +134,29 @@ pub(crate) fn put_setting(lib: &Library, key: &str, value: &Value) -> CmdResult<
         return Err(format!("未知的设置项：{key}"));
     }
     lib.set_setting(key, value).map_err(text)
+}
+
+pub(crate) fn issue_settings(lib: &Library, issue_id: i64) -> CmdResult<Map<String, Value>> {
+    let mut out = Map::new();
+    for key in ISSUE_KEYS {
+        if let Some(value) = lib.issue_setting(issue_id, key).map_err(text)? {
+            out.insert(key.to_string(), value);
+        }
+    }
+    Ok(out)
+}
+
+/// `value` 为 null 时删掉这一项，回到全局设置。
+pub(crate) fn put_issue_setting(
+    lib: &Library,
+    issue_id: i64,
+    key: &str,
+    value: &Value,
+) -> CmdResult<()> {
+    if !ISSUE_KEYS.contains(&key) {
+        return Err(format!("不能单期修改的设置项：{key}"));
+    }
+    lib.set_issue_setting(issue_id, key, value).map_err(text)
 }
 
 pub(crate) fn regions_of_issue(lib: &Library, issue_id: i64) -> CmdResult<Vec<ArticleRegions>> {
@@ -235,6 +279,24 @@ pub(crate) async fn get_article(
         progress: lib.progress(article_id).map_err(text)?,
         record,
     })
+}
+
+#[tauri::command]
+pub(crate) async fn get_issue_settings(
+    state: State<'_, AppState>,
+    issue_id: i64,
+) -> CmdResult<Map<String, Value>> {
+    issue_settings(&*library(&state)?, issue_id)
+}
+
+#[tauri::command]
+pub(crate) async fn set_issue_setting(
+    state: State<'_, AppState>,
+    issue_id: i64,
+    key: String,
+    value: Value,
+) -> CmdResult<()> {
+    put_issue_setting(&*library(&state)?, issue_id, &key, &value)
 }
 
 #[tauri::command]
@@ -375,6 +437,21 @@ mod tests {
             pages: Vec::new(),
         };
         lib.commit(staging, &manifest, &[article]).unwrap()
+    }
+
+    #[test]
+    fn issue_settings_override_and_clear() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = Library::open(dir.path().join("库")).unwrap();
+        let issue = issue_with_one_article(dir.path(), &mut lib);
+        put_issue_setting(&lib, issue, "reader.font_size", &json!(28)).unwrap();
+        assert_eq!(
+            issue_settings(&lib, issue).unwrap()["reader.font_size"],
+            json!(28)
+        );
+        assert!(put_issue_setting(&lib, issue, "ui.zoom", &json!(2)).is_err());
+        put_issue_setting(&lib, issue, "reader.font_size", &Value::Null).unwrap();
+        assert!(issue_settings(&lib, issue).unwrap().is_empty());
     }
 
     #[test]

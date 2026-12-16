@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { anchorOf, fractionOf, nextArticle, resumePid, visiblePages } from "./progress.ts";
-import { clampFont, clampZoom, DEFAULTS, fromStored, toggleNight, withTheme } from "./settings.ts";
+import {
+  clampFont,
+  clampZoom,
+  DEFAULTS,
+  fromStored,
+  isNight,
+  issueOverride,
+  shownTheme,
+  toggleNight,
+  withTheme,
+} from "./settings.ts";
 import type { PageSummary, TocSection } from "./types.ts";
 import { offsetsOf, visibleRange } from "./virtual.ts";
 
@@ -66,4 +76,30 @@ test("广告页默认不列出，打开后一页不少", () => {
   const pages = [{ kind: "news" }, { kind: "ad" }, { kind: "data" }] as PageSummary[];
   assert.equal(visiblePages(pages, false).length, 2);
   assert.equal(visiblePages(pages, true).length, 3);
+});
+
+test("排版项逐项回落默认值", () => {
+  const s = fromStored({ "reader.line_height": 9, "reader.font": "comic", "ui.night_from": 30 });
+  assert.equal(s.lineHeight, 2.2);
+  assert.equal(s.font, "serif");
+  assert.equal(s.nightFrom, 19);
+  assert.equal(s.animations, null);
+});
+
+test("单期设置只包含改过的排版项", () => {
+  assert.deepEqual(issueOverride({ "reader.margin": "wide", "ui.zoom": 2 }), { margin: "wide" });
+});
+
+test("深色时段可以跨午夜", () => {
+  assert.ok(isNight(23, 19, 7));
+  assert.ok(isNight(6, 19, 7));
+  assert.ok(!isNight(7, 19, 7));
+  assert.ok(!isNight(12, 12, 12));
+});
+
+test("跟随系统和按时间用各自记住的主题", () => {
+  const base = { ...DEFAULTS, dayTheme: "sepia" as const, nightTheme: "black" as const };
+  assert.equal(shownTheme({ ...base, themeMode: "system" }, 12, true), "black");
+  assert.equal(shownTheme({ ...base, themeMode: "time" }, 12, true), "sepia");
+  assert.equal(toggleNight({ ...base, themeMode: "system" }, "black").themeMode, "manual");
 });

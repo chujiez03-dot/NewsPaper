@@ -79,3 +79,8 @@ button.primary {
   color: var(--accent);
   font-weight: bold;
 }
+/* 低内存或用户关掉动画时 */
+:root[data-motion="off"] * {
+  animation: none !important;
+  transition: none !important;
+}

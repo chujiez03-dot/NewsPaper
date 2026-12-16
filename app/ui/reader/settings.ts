@@ -12,6 +12,29 @@ export type Theme = (typeof THEMES)[number]["id"];
 export const ZOOM = { min: 0.8, max: 2.5, step: 0.1, default: 1.15 };
 export const FONT = { min: 14, max: 40, step: 2, default: 22 };
 
+export const LINE = { min: 1.3, max: 2.2, step: 0.1, default: 1.6 };
+export const GAP = { min: 0.4, max: 2, step: 0.2, default: 1 };
+export const MARGINS = [
+  { id: "narrow", name: "窄", column: 40, gutter: 10 },
+  { id: "normal", name: "中", column: 32, gutter: 20 },
+  { id: "wide", name: "宽", column: 26, gutter: 48 },
+] as const;
+export const FONTS = [
+  { id: "serif", name: "衬线体", css: 'Georgia, "Times New Roman", "Microsoft YaHei", serif', scale: 1 },
+  { id: "sans", name: "无衬线体", css: 'Arial, "Microsoft YaHei", sans-serif', scale: 1 },
+  { id: "system", name: "系统大字体", css: 'system-ui, "Segoe UI", "Microsoft YaHei", sans-serif', scale: 1.15 },
+] as const;
+export const IMAGES = [
+  { id: "all", name: "全部" },
+  { id: "lead", name: "只显示主图" },
+  { id: "none", name: "不显示" },
+] as const;
+export const THEME_MODES = [
+  { id: "manual", name: "手动" },
+  { id: "system", name: "跟随系统" },
+  { id: "time", name: "按时间" },
+] as const;
+
 export interface Settings {
   zoom: number;
   fontSize: number;
@@ -23,7 +46,23 @@ export interface Settings {
   copySource: boolean;
   /** 段落按钮一直显示 */
   copyAlways: boolean;
+  lineHeight: number;
+  paraGap: number;
+  margin: (typeof MARGINS)[number]["id"];
+  font: (typeof FONTS)[number]["id"];
+  images: (typeof IMAGES)[number]["id"];
+  themeMode: (typeof THEME_MODES)[number]["id"];
+  nightTheme: "dark" | "black";
+  /** 「按时间」时深色从几点到几点 */
+  nightFrom: number;
+  nightTo: number;
+  /** null = 按内存大小自动决定 */
+  animations: boolean | null;
+  autoHideBar: boolean;
 }
+
+/** 可以只给某一期改的项。 */
+export const ISSUE_FIELDS = ["fontSize", "lineHeight", "paraGap", "margin", "font", "images"] as const;
 
 export const KEYS: Record<keyof Settings, string> = {
   zoom: "ui.zoom",
@@ -33,6 +72,17 @@ export const KEYS: Record<keyof Settings, string> = {
   lastReadMarker: "reader.last_read_marker",
   copySource: "reader.copy_source",
   copyAlways: "reader.copy_always",
+  lineHeight: "reader.line_height",
+  paraGap: "reader.para_gap",
+  margin: "reader.margin",
+  font: "reader.font",
+  images: "reader.images",
+  themeMode: "ui.theme_mode",
+  nightTheme: "ui.night_theme",
+  nightFrom: "ui.night_from",
+  nightTo: "ui.night_to",
+  animations: "ui.animations",
+  autoHideBar: "ui.auto_hide_bar",
 };
 
 export const DEFAULTS: Settings = {
@@ -43,6 +93,17 @@ export const DEFAULTS: Settings = {
   lastReadMarker: true,
   copySource: false,
   copyAlways: false,
+  lineHeight: LINE.default,
+  paraGap: GAP.default,
+  margin: "normal",
+  font: "serif",
+  images: "all",
+  themeMode: "manual",
+  nightTheme: "dark",
+  nightFrom: 19,
+  nightTo: 7,
+  animations: null,
+  autoHideBar: true,
 };
 
 function clamp(value: number, range: { min: number; max: number }): number {
@@ -51,6 +112,16 @@ function clamp(value: number, range: { min: number; max: number }): number {
 
 export const clampZoom = (value: number) => clamp(value, ZOOM);
 export const clampFont = (value: number) => clamp(value, FONT);
+export const clampLine = (value: number) => clamp(value, LINE);
+export const clampGap = (value: number) => clamp(value, GAP);
+
+const oneOf = <T extends string>(list: readonly { id: T }[], value: unknown, fallback: T): T =>
+  list.find((item) => item.id === value)?.id ?? fallback;
+
+const hour = (value: unknown, fallback: number) =>
+  Number.isInteger(value) && (value as number) >= 0 && (value as number) < 24
+    ? (value as number)
+    : fallback;
 
 /** 库里存的值可能缺项或不合法，逐项回落到默认值。 */
 export function fromStored(stored: Record<string, unknown>): Settings {
@@ -65,16 +136,54 @@ export function fromStored(stored: Record<string, unknown>): Settings {
     lastReadMarker: stored[KEYS.lastReadMarker] !== false,
     copySource: stored[KEYS.copySource] === true,
     copyAlways: stored[KEYS.copyAlways] === true,
+    lineHeight: number(stored[KEYS.lineHeight], clampLine, DEFAULTS.lineHeight),
+    paraGap: number(stored[KEYS.paraGap], clampGap, DEFAULTS.paraGap),
+    margin: oneOf(MARGINS, stored[KEYS.margin], DEFAULTS.margin),
+    font: oneOf(FONTS, stored[KEYS.font], DEFAULTS.font),
+    images: oneOf(IMAGES, stored[KEYS.images], DEFAULTS.images),
+    themeMode: oneOf(THEME_MODES, stored[KEYS.themeMode], DEFAULTS.themeMode),
+    nightTheme: stored[KEYS.nightTheme] === "black" ? "black" : "dark",
+    nightFrom: hour(stored[KEYS.nightFrom], DEFAULTS.nightFrom),
+    nightTo: hour(stored[KEYS.nightTo], DEFAULTS.nightTo),
+    animations:
+      typeof stored[KEYS.animations] === "boolean" ? (stored[KEYS.animations] as boolean) : null,
+    autoHideBar: stored[KEYS.autoHideBar] !== false,
   };
 }
 
-export function withTheme(s: Settings, theme: Theme): Settings {
-  const dayTheme = theme === "light" || theme === "sepia" ? theme : s.dayTheme;
-  return { ...s, theme, dayTheme };
+const number = (value: unknown, limit: (n: number) => number, fallback: number) =>
+  typeof value === "number" ? limit(value) : fallback;
+
+/** 某一期自己改过的项。 */
+export function issueOverride(stored: Record<string, unknown>): Partial<Settings> {
+  const all = fromStored(stored);
+  return Object.fromEntries(
+    ISSUE_FIELDS.filter((f) => KEYS[f] in stored).map((f) => [f, all[f]]),
+  ) as Partial<Settings>;
 }
 
-/** 「夜间模式」按钮。 */
-export function toggleNight(s: Settings): Settings {
-  const night = s.theme === "dark" || s.theme === "black";
-  return withTheme(s, night ? s.dayTheme : "dark");
+/** 时段可以跨午夜；起止相同表示没有深色时段。 */
+export function isNight(now: number, from: number, to: number): boolean {
+  return from <= to ? now >= from && now < to : now >= from || now < to;
+}
+
+/** 实际显示的主题。 */
+export function shownTheme(s: Settings, now: number, systemDark: boolean): Theme {
+  if (s.themeMode === "manual") return s.theme;
+  const night = s.themeMode === "system" ? systemDark : isNight(now, s.nightFrom, s.nightTo);
+  return night ? s.nightTheme : s.dayTheme;
+}
+
+export const isDark = (theme: Theme) => theme === "dark" || theme === "black";
+
+/** 手动选主题会退出自动切换。 */
+export function withTheme(s: Settings, theme: Theme): Settings {
+  const day = theme === "light" || theme === "sepia" ? { dayTheme: theme } : {};
+  const night = theme === "dark" || theme === "black" ? { nightTheme: theme } : {};
+  return { ...s, ...day, ...night, theme, themeMode: "manual" };
+}
+
+/** 「夜间模式」按钮；`shown` 是当前实际显示的主题。 */
+export function toggleNight(s: Settings, shown: Theme = s.theme): Settings {
+  return withTheme(s, isDark(shown) ? s.dayTheme : s.nightTheme);
 }

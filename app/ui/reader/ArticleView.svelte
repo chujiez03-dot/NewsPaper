@@ -26,6 +26,7 @@
     alwaysTools,
     bookmarked,
     toggleBookmark,
+    images,
   }: {
     view: ArticleView;
     next: ArticleEntry | null;
@@ -39,6 +40,7 @@
     /** 已加书签的段落 */
     bookmarked: Set<string>;
     toggleBookmark: (pid: string) => void;
+    images: "all" | "lead" | "none";
     /** 从原版回来或点原版进来时要停的位置；不给就按阅读进度 */
     at?: Place;
   } = $props();
@@ -50,10 +52,14 @@
   // svelte-ignore state_referenced_locally
   const start = at;
   const resume = start === undefined ? resumePid(progress) : null;
-  const figuresAfter = new Map<string | null, Figure[]>();
-  for (const f of article.figures) {
-    figuresAfter.set(f.after_paragraph, [...(figuresAfter.get(f.after_paragraph) ?? []), f]);
-  }
+  const figuresAfter = $derived.by(() => {
+    const map = new Map<string | null, Figure[]>();
+    for (const f of article.figures) {
+      if (images === "none" || (images === "lead" && !f.is_lead)) continue;
+      map.set(f.after_paragraph, [...(map.get(f.after_paragraph) ?? []), f]);
+    }
+    return map;
+  });
 
   /** 点过的段落：显示它的按钮，Ctrl+D 也加在它上面 */
   let selected = $state<string | null>(null);
@@ -259,13 +265,16 @@
     overflow-anchor: none;
   }
   article {
-    max-width: 32em;
+    max-width: var(--reader-column, 32em);
     margin: 0 auto;
-    padding: 12px 20px 40vh;
-    font-family: Georgia, "Times New Roman", "Microsoft YaHei", serif;
+    padding: 12px var(--reader-gutter, 20px) 40vh;
+    font-family: var(--reader-font, serif);
     font-size: var(--reader-font-size, 22px);
-    line-height: 1.6;
+    line-height: var(--reader-line-height, 1.6);
     overflow-wrap: break-word;
+  }
+  article :global(:is(p, h2, blockquote, ul)) {
+    margin-block: var(--reader-para-gap, 1em);
   }
   h1 {
     line-height: 1.25;

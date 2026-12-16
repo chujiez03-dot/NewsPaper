@@ -22,6 +22,7 @@ const TITLES = [
 const SECTIONS = ["Local News", "Science Corner", "Weekend"];
 
 const settings: Record<string, unknown> = {};
+const issueValues = new Map<number, Record<string, unknown>>();
 const progress = new Map<number, { pid: string | null; fraction: number; finished: boolean }>();
 let latest: number | null = null;
 let bookmarks: (BookmarkView & { deleted?: boolean })[] = [];
@@ -93,6 +94,7 @@ function article(id: number) {
   paragraphs.forEach((p, i) => (p.regions = [region(id % 1000, i)]));
   const figure = (fid: string, after: string | null): Figure => ({
     id: fid,
+    is_lead: after === null,
     after_paragraph: after,
     path: `图片/${fid}.webp`,
     width_px: 900,
@@ -178,6 +180,15 @@ export async function call(command: string, args: Record<string, unknown>): Prom
         b.id === args.id ? { ...b, deleted: command === "delete_bookmark" } : b,
       );
       return;
+    case "get_issue_settings":
+      return { ...issueValues.get(args.issueId as number) };
+    case "set_issue_setting": {
+      const values = { ...issueValues.get(args.issueId as number) };
+      if (args.value === null) delete values[args.key as string];
+      else values[args.key as string] = args.value;
+      issueValues.set(args.issueId as number, values);
+      return;
+    }
     case "page_regions":
       return Array.from({ length: 8 }, (_, n) => {
         const a = article((args.issueId as number) * 1000 + n).record.article;

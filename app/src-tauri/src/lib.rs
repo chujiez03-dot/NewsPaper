@@ -97,6 +97,8 @@ pub fn run() {
             commands::get_article,
             commands::page_regions,
             commands::list_bookmarks,
+            commands::get_issue_settings,
+            commands::set_issue_setting,
             commands::add_bookmark,
             commands::delete_bookmark,
             commands::restore_bookmark,

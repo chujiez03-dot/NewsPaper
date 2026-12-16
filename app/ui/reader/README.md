@@ -20,7 +20,8 @@
 | 一 | 导入（最小版）、书架、目录、阅读、缩放、字号、主题、进度、广告页看图 | 完成 |
 | 二（第一批） | Tab 原版对照和段落高亮、缩放拖动、点原版跳文章 | 完成 |
 | 二（第二批） | 段落复制、图片放大、书签 | 完成 |
-| 三 | 分页模式、行距字体等排版设置（含单期）、顶栏自动淡出、F1、跟随系统主题、低内存关动画、左右分屏 | 未做 |
+| 三（第一批） | 排版设置（可单期）、图片显示、主题自动切换、顶栏淡出、专注模式、F1、低内存关动画 | 完成 |
+| 三（第二批） | 分页模式、左右分屏 | 未做 |
 
 ## 文件
 | 文件 | 内容 |
@@ -28,6 +29,7 @@
 | `Reader.svelte` | 页面切换、设置、导入、快捷键 |
 | `Shelf` `Toc` `ArticleView` `OriginalView` `TopBar` `.svelte` | 各视图 |
 | `ImageZoom` `Bookmarks` `.svelte` | 插图全屏查看、书签页 |
+| `SettingsPanel` `Help` `.svelte` | 设置面板、快捷键说明 |
 | `copy.ts` | 复制的文字和出处格式，有测试 |
 | `original.ts` | 坐标换算（pt → 150 dpi 像素）、点击命中、缩放，有测试 |
 | `VirtualList.svelte` + `virtual.ts` | 变高虚拟滚动（书架、目录） |
@@ -40,9 +42,10 @@
 ## 命令
 | 命令 | 用途 |
 |---|---|
-| `get_settings` `set_setting` | `ui.zoom` `ui.theme` `ui.day_theme` `reader.font_size` `reader.last_read_marker` `reader.copy_source` `reader.copy_always` |
+| `get_settings` `set_setting` | `ui.zoom` `ui.theme` `ui.day_theme` `reader.font_size` `reader.last_read_marker` `reader.copy_source` `reader.copy_always` `reader.line_height` `reader.para_gap` `reader.margin` `reader.font` `reader.images` `ui.theme_mode` `ui.night_theme` `ui.night_from` `ui.night_to` `ui.animations` `ui.auto_hide_bar` |
 | `list_issues` `get_toc` `get_article` | 书架、目录、文章和进度 |
 | `list_bookmarks` `add_bookmark` `delete_bookmark` `restore_bookmark` | 书签 |
+| `get_issue_settings` `set_issue_setting` | 单期排版设置（字号、行距、段距、页边距、字体、图片） |
 | `page_regions` | 本期各文章和段落在版面上的区域 |
 | `save_progress` `last_read` | 上次读到这里、继续阅读 |
 | `import_pdfs`（事件 `import_progress`） | 依次导入 |
@@ -52,6 +55,7 @@
 ## 快捷键
 Ctrl + 加号 / 减号 / 0：界面缩放；Ctrl + 滚轮：文章里调字号，原版里缩放图片。
 Ctrl + D：给点过的段落（没点过就是当前段落）加书签。
+F1：快捷键说明。Esc：关闭弹出的窗口、退出专注模式。
 Tab：文章和原版之间切换（设置面板打开时 Tab 照常移动焦点，Shift+Tab 不受影响）。
 
 ## 原版页面的内存
@@ -67,3 +71,9 @@ cargo test -q -p duibao --release
 ```
 - 在普通浏览器打开 `npm run dev` 的地址会用假数据。浏览器里不模拟界面缩放，要看 115% 的效果就把窗口按比例缩小。
 - 调试版认两个环境变量：`DUIBAO_LIBRARY`（换资料库目录）、`DUIBAO_PDFIUM_DIR`（换 pdfium.dll 目录）。
+
+## 设置的取值
+
+- 页边距「窄 / 中 / 宽」是行宽 40 / 32 / 26 em。
+- 「系统大字体」用系统界面字体，并按字号的 1.15 倍显示。
+- 低内存判断用 `navigator.deviceMemory`（只给 2、4、8 这样的档位），小于 6 时默认关动画；用户勾选过就以用户为准。

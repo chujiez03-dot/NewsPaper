@@ -67,6 +67,7 @@ export interface Paragraph {
 
 export interface Figure {
   id: string;
+  is_lead: boolean;
   after_paragraph: string | null;
   path: string;
   width_px: number;

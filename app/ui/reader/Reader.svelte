@@ -4,16 +4,24 @@
   import * as api from "./api.ts";
   import ArticleViewer from "./ArticleView.svelte";
   import Bookmarks from "./Bookmarks.svelte";
+  import Help from "./Help.svelte";
   import { locate, type Target } from "./original.ts";
   import OriginalView from "./OriginalView.svelte";
   import { nextArticle, type Place } from "./progress.ts";
   import {
     clampFont,
+    clampGap,
+    clampLine,
     clampZoom,
     DEFAULTS,
     FONT,
+    FONTS,
     fromStored,
+    ISSUE_FIELDS,
+    issueOverride,
     KEYS,
+    MARGINS,
+    shownTheme,
     ZOOM,
     type Settings,
   } from "./settings.ts";
@@ -143,19 +151,109 @@
     return memory;
   }
 
-  function apply(s: Settings) {
-    document.documentElement.dataset.theme = s.theme;
-    document.documentElement.style.setProperty("--reader-font-size", `${s.fontSize}px`);
+  /** 当前期自己的排版设置；空对象 = 用全局的 */
+  let override = $state.raw<{ id: number | null; values: Partial<Settings> }>({
+    id: null,
+    values: {},
+  });
+  const issueId = $derived("toc" in screen ? screen.toc.toc.issue.id : null);
+  const issueValues = $derived(override.id === issueId ? override.values : {});
+  const issueOnly = $derived(Object.keys(issueValues).length > 0);
+  const effective = $derived<Settings>({ ...settings, ...issueValues });
+
+  let hourNow = $state(new Date().getHours());
+  let systemDark = $state(false);
+  const theme = $derived(shownTheme(settings, hourNow, systemDark));
+  // deviceMemory 只给 2、4、8 这样的档位
+  const lowMemory = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 6;
+  const motion = $derived(settings.animations ?? !lowMemory);
+
+  $effect(() => {
+    const root = document.documentElement;
+    const font = FONTS.find((f) => f.id === effective.font)!;
+    const margin = MARGINS.find((m) => m.id === effective.margin)!;
+    root.dataset.theme = theme;
+    root.dataset.motion = motion ? "on" : "off";
+    const vars = {
+      "--reader-font-size": `${Math.round(effective.fontSize * font.scale)}px`,
+      "--reader-font": font.css,
+      "--reader-line-height": `${effective.lineHeight}`,
+      "--reader-para-gap": `${effective.paraGap}em`,
+      "--reader-column": `${margin.column}em`,
+      "--reader-gutter": `${margin.gutter}px`,
+    };
+    for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
+  });
+
+  async function loadOverride(id: number) {
+    if (override.id === id) return;
+    const stored = await guard(api.getIssueSettings(id));
+    if (stored) override = { id, values: issueOverride(stored) };
   }
 
+  /** `next` 基于当前显示的值；排版项在单期模式下只写到这一期。 */
   function change(next: Settings) {
-    const s = { ...next, zoom: clampZoom(next.zoom), fontSize: clampFont(next.fontSize) };
-    const old = settings;
-    settings = s;
-    apply(s);
-    if (s.zoom !== old.zoom) void guard(api.setZoom(s.zoom));
+    const s = {
+      ...next,
+      zoom: clampZoom(next.zoom),
+      fontSize: clampFont(next.fontSize),
+      lineHeight: clampLine(next.lineHeight),
+      paraGap: clampGap(next.paraGap),
+    };
+    const old = effective;
+    const global = { ...settings };
+    const values = { ...issueValues };
+    const id = issueId;
     for (const name of Object.keys(KEYS) as (keyof Settings)[]) {
-      if (s[name] !== old[name]) void guard(api.setSetting(KEYS[name], s[name]));
+      if (s[name] === old[name]) continue;
+      if (issueOnly && id !== null && (ISSUE_FIELDS as readonly string[]).includes(name)) {
+        Object.assign(values, { [name]: s[name] });
+        void guard(api.setIssueSetting(id, KEYS[name], s[name]));
+      } else {
+        Object.assign(global, { [name]: s[name] });
+        void guard(api.setSetting(KEYS[name], s[name]));
+      }
+    }
+    if (s.zoom !== old.zoom) void guard(api.setZoom(s.zoom));
+    settings = global;
+    if (id !== null) override = { id, values };
+  }
+
+  function setIssueOnly(on: boolean) {
+    const id = issueId;
+    if (id === null) return;
+    const values: Partial<Settings> = {};
+    for (const name of ISSUE_FIELDS) {
+      if (on) Object.assign(values, { [name]: effective[name] });
+      void guard(api.setIssueSetting(id, KEYS[name], on ? effective[name] : null));
+    }
+    override = { id, values };
+  }
+
+  let focusMode = $state(false);
+  let help = $state(false);
+  /** 3 秒没动静 */
+  let idle = $state(false);
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  function active() {
+    idle = false;
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => (idle = true), 3000);
+  }
+  const reading = $derived(screen.name === "article");
+  const focused = $derived(focusMode && reading);
+  $effect(() => {
+    if (!reading) focusMode = false;
+  });
+
+  // 捕获阶段：这时弹出的窗口还在，Esc 先留给它们
+  function onkeydowncapture(e: KeyboardEvent) {
+    if (e.key === "F1") {
+      e.preventDefault();
+      help = !help;
+    } else if (e.key === "Escape") {
+      if (help) help = false;
+      else if (!document.querySelector('[role="dialog"]')) focusMode = false;
     }
   }
 
@@ -181,6 +279,7 @@
   async function openToc(issueId: number) {
     const mine = ++request;
     const loaded = await guard(Promise.all([api.getToc(issueId), api.lastRead(issueId)]));
+    await loadOverride(issueId);
     if (!loaded || mine !== request) return;
     resume = loaded[1];
     screen = { name: "toc", toc: loaded[0] };
@@ -200,6 +299,7 @@
         api.getArticle(articleId),
       ]),
     );
+    await loadOverride(issueId);
     if (!loaded || mine !== request) return;
     screen = { name: "article", toc: loaded[0], article: loaded[1], at, fromBookmarks };
   }
@@ -311,15 +411,23 @@
     else if (e.key === "0") zoom = ZOOM.default;
     else return;
     e.preventDefault();
-    change({ ...settings, zoom });
+    change({ ...effective, zoom });
   }
 
   onMount(() => {
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey || !e.deltaY) return;
       e.preventDefault();
-      change({ ...settings, fontSize: settings.fontSize - Math.sign(e.deltaY) * FONT.step });
+      change({ ...effective, fontSize: effective.fontSize - Math.sign(e.deltaY) * FONT.step });
     };
+    const events = ["pointermove", "pointerdown", "keydown", "wheel", "scroll"];
+    for (const name of events) window.addEventListener(name, active, { capture: true, passive: true });
+    active();
+    const clock = setInterval(() => (hourNow = new Date().getHours()), 30_000);
+    const scheme = matchMedia("(prefers-color-scheme: dark)");
+    const follow = () => (systemDark = scheme.matches);
+    follow();
+    scheme.addEventListener("change", follow);
     window.addEventListener("wheel", wheel, { passive: false });
     const listeners = [
       api.onImportProgress((p) => {
@@ -329,13 +437,16 @@
     ];
     void (async () => {
       settings = fromStored((await guard(api.getSettings())) ?? {});
-      apply(settings);
       await guard(api.setZoom(settings.zoom));
       await openShelf();
       await refreshBookmarks();
     })();
     return () => {
       window.removeEventListener("wheel", wheel);
+      for (const name of events) window.removeEventListener(name, active, { capture: true });
+      scheme.removeEventListener("change", follow);
+      clearInterval(clock);
+      clearTimeout(idleTimer);
       listeners.forEach((l) => void l.then((stop) => stop()));
     };
   });
@@ -353,16 +464,28 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {onkeydowncapture} />
 
 <main>
-  <TopBar
-    {settings}
-    {change}
-    back={screen.name === "shelf" ? null : back}
-    toToc={screen.name === "article" || screen.name === "original" ? goToToc : null}
-    original={screen.name === "article" ? () => void showOriginal() : null}
-  />
+  {#if !focused}
+    <TopBar
+      settings={effective}
+      {theme}
+      {motion}
+      {change}
+      back={screen.name === "shelf" ? null : back}
+      toToc={screen.name === "article" || screen.name === "original" ? goToToc : null}
+      original={screen.name === "article" ? () => void showOriginal() : null}
+      issueOnly={issueId === null ? null : issueOnly}
+      {setIssueOnly}
+      focus={reading ? () => (focusMode = true) : null}
+      help={() => (help = true)}
+      idle={reading && effective.autoHideBar && idle}
+    />
+  {:else if !idle}
+    <button class="leave" onclick={() => (focusMode = false)}>退出专注（Esc）</button>
+  {/if}
+  {#if help}<Help close={() => (help = false)} />{/if}
 
   {#if importing}
     <div class="notice" role="status">{importText(importing)}</div>
@@ -434,6 +557,7 @@
           view={screen.article}
           next={nextArticle(screen.toc.toc.sections, screen.article.record.id)}
           marker={settings.lastReadMarker}
+          images={effective.images}
           openNext={(a) => void openArticle(a.issue_id, a.id)}
           openOriginal={(figure) => void showOriginal(figure)}
           paper={screen.toc.toc.issue.paper}
@@ -469,6 +593,12 @@
     min-width: 0;
     min-height: 44px;
     font: inherit;
+  }
+  .leave {
+    position: fixed;
+    top: 8px;
+    right: 24px;
+    z-index: 5;
   }
   .content {
     flex: 1;

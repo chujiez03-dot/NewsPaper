@@ -35,6 +35,10 @@ export const addBookmark = (articleId: number, pid: string, name: string) =>
   call<number>("add_bookmark", { articleId, pid, name });
 export const deleteBookmark = (id: number) => call<void>("delete_bookmark", { id });
 export const restoreBookmark = (id: number) => call<void>("restore_bookmark", { id });
+export const getIssueSettings = (issueId: number) =>
+  call<Record<string, unknown>>("get_issue_settings", { issueId });
+export const setIssueSetting = (issueId: number, key: string, value: unknown) =>
+  call<void>("set_issue_setting", { issueId, key, value });
 export const saveProgress = (
   articleId: number,
   pid: string | null,
