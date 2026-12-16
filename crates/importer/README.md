@@ -13,3 +13,33 @@ PDF 路径 + 输出文件夹 → 每页一个 `PageDocument`（page.schema.json�
 - 不分栏、不分文章、不去杂质（M2）。水印、页眉页脚照实输出。
 - 不写数据库、不决定资料库路径（M3）。
 - 不预存高清页面图；不把整期页面同时留在内存（峰值 < 500 MB）。
+
+## 接口
+```rust
+let importer = Importer::new(pdfium_dir)?;          // pdfium.dll 所在目录
+let result = importer.import(pdf, out_dir, &mut |p| {/* p.done / p.total */})?;
+// result.info: IssueInfo { paper, date, weekend, volume, number }
+// result.pages: Vec<PageDocument>；图片在 out_dir/页面/<版号>.webp、<版号>.thumb.webp
+let bitmap = importer.render_region(pdf, page.pdf_page_index, page.spread_half, rect, 300.0)?;
+let bytes = bitmap.to_webp(80.0)?;                  // Bitmap 为 RGBA8
+```
+
+## 准备与测试
+```powershell
+pwsh -File crates/importer/fetch-pdfium.ps1
+```
+```powershell
+cargo test -q -p duibao-importer
+```
+```powershell
+cargo run --release -p duibao-importer --example import -- <pdf> <输出目录>
+```
+样张测试在缺 `fixtures/` 或 `pdfium/pdfium.dll` 时跳过（GitHub Actions 上只跑单元测试）。
+
+## 给 M2 的提示
+- 行和块按内容流顺序、几何距离聚合，没有分栏；同一视觉行可能被切成几段。
+- 词间空格保留在 `TextSpan.text` 里；行末不补空格，接行和断词由 M2 处理。
+- `rotation_deg` 顺时针：斜向水印 315，竖排署名 270。水印、页眉页脚原样输出。
+- `images` 只有 PDF 里的位图，含装饰图和被切成多片的图（小于 8 pt 的已丢掉）；矢量图表不在其中。
+- OCR 页的 `font` 为空、`size_pt` 是按行高估的。
+- 页面分类按字体：正文类字体少于 400 字的页算广告；Retina 小字占多数且数字多的算数据页。
