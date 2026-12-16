@@ -11,7 +11,8 @@
   },
   "app": {
     "windows": [
-      { "title": "读报", "width": 1200, "height": 720, "minWidth": 800, "minHeight": 600 }
+      { "title": "读报", "width": 1200, "height": 720, "minWidth": 800, "minHeight": 600,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu-rasterization" }
     ],
     "security": {
       "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost",

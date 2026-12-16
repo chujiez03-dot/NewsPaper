@@ -47,6 +47,18 @@ export interface TocView {
   issue_dir: string;
 }
 
+/** 原版页面上的一块区域；坐标单位 pt，原点在页面左上角。 */
+export interface SourceRegion {
+  page_label: string;
+  rect: { x: number; y: number; width: number; height: number };
+}
+
+export interface ArticleRegions {
+  article_id: number;
+  regions: SourceRegion[];
+  paragraphs: { pid: string; regions: SourceRegion[] }[];
+}
+
 export interface Paragraph {
   id: string;
   kind: "body" | "subhead" | "pull_quote" | "list_item";

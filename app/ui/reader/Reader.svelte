@@ -3,8 +3,9 @@
   import { onMount } from "svelte";
   import * as api from "./api.ts";
   import ArticleViewer from "./ArticleView.svelte";
-  import PageViewer from "./PageViewer.svelte";
-  import { nextArticle } from "./progress.ts";
+  import { locate, type Target } from "./original.ts";
+  import OriginalView from "./OriginalView.svelte";
+  import { nextArticle, type Place } from "./progress.ts";
   import {
     clampFont,
     clampZoom,
@@ -18,15 +19,33 @@
   import Shelf from "./Shelf.svelte";
   import TocList from "./Toc.svelte";
   import TopBar from "./TopBar.svelte";
-  import type { ArticleView, ImportProgress, IssueView, LastRead, TocView } from "./types.ts";
+  import type {
+    ArticleRegions,
+    ArticleView,
+    ImportProgress,
+    IssueView,
+    LastRead,
+    SourceRegion,
+    TocView,
+  } from "./types.ts";
   import { newMemory, type ListMemory } from "./VirtualList.svelte";
   import "./theme.css";
 
   type Screen =
     | { name: "shelf" }
     | { name: "toc"; toc: TocView }
-    | { name: "article"; toc: TocView; article: ArticleView }
-    | { name: "pages"; toc: TocView; label: string | null; showAds: boolean; from: Screen };
+    | { name: "article"; toc: TocView; article: ArticleView; at?: Place }
+    | {
+        name: "original";
+        toc: TocView;
+        index: ArticleRegions[];
+        label: string | null;
+        showAds: boolean;
+        highlight: SourceRegion[];
+        from: Screen;
+        /** 从文章切过来时记下的位置 */
+        place?: Place;
+      };
 
   let settings = $state.raw<Settings>(DEFAULTS);
   let screen = $state.raw<Screen>({ name: "shelf" });
@@ -34,6 +53,16 @@
   let resume = $state.raw<LastRead | null>(null);
   let importing = $state<ImportProgress | { file: string } | null>(null);
   let messages = $state<string[]>([]);
+
+  let articleView = $state<ReturnType<typeof ArticleViewer>>();
+  const regionCache = new Map<number, ArticleRegions[]>();
+  async function regions(issueId: number): Promise<ArticleRegions[] | undefined> {
+    const cached = regionCache.get(issueId);
+    if (cached) return cached;
+    const loaded = await guard(api.pageRegions(issueId));
+    if (loaded) regionCache.set(issueId, loaded);
+    return loaded;
+  }
 
   const shelfMemory = newMemory();
   const tocMemories = new Map<number, ListMemory>();
@@ -86,7 +115,7 @@
     screen = { name: "toc", toc: loaded[0] };
   }
 
-  async function openArticle(issueId: number, articleId: number) {
+  async function openArticle(issueId: number, articleId: number, at?: Place) {
     const mine = ++request;
     const known = screen.name !== "shelf" && screen.toc.toc.issue.id === issueId;
     const loaded = await guard(
@@ -96,22 +125,53 @@
       ]),
     );
     if (!loaded || mine !== request) return;
-    screen = { name: "article", toc: loaded[0], article: loaded[1] };
+    screen = { name: "article", toc: loaded[0], article: loaded[1], at };
   }
 
-  function openPages(label: string | null, showAds: boolean) {
-    if (screen.name === "shelf") return;
-    request++;
-    const from = screen.name === "pages" ? screen.from : screen;
-    screen = { name: "pages", toc: screen.toc, label, showAds, from };
+  /** 从目录进原版：不带高亮。 */
+  async function openPages(label: string | null, showAds: boolean) {
+    if (screen.name !== "toc") return;
+    const from = screen;
+    const mine = ++request;
+    const index = await regions(from.toc.toc.issue.id);
+    if (!index || mine !== request) return;
+    screen = { name: "original", toc: from.toc, index, label, showAds, highlight: [], from };
+  }
+
+  /** 从文章进原版：翻到当前段落所在的版并高亮。 */
+  async function showOriginal() {
+    if (screen.name !== "article" || !articleView) return;
+    const from = screen;
+    const { place, pid } = articleView.position();
+    const mine = ++request;
+    const index = await regions(from.toc.toc.issue.id);
+    if (!index || mine !== request) return;
+    const found = locate(index, from.article.record.id, pid);
+    screen = {
+      name: "original",
+      toc: from.toc,
+      index,
+      label: found.label ?? from.article.record.article.page_label,
+      showAds: false,
+      highlight: found.regions,
+      from,
+      place,
+    };
+  }
+
+  /** 原版上点了某篇文章。 */
+  function openTarget(target: Target) {
+    if (screen.name !== "original") return;
+    const at = target.pid ? { pid: target.pid, offset: 16 } : null;
+    void openArticle(screen.toc.toc.issue.id, target.articleId, at);
   }
 
   function back() {
-    if (screen.name === "pages") {
-      const from = screen.from;
-      // 回到文章时重新读进度
+    if (screen.name === "original") {
+      const { from, place } = screen;
       if (from.name === "article") {
-        void openArticle(from.article.record.issue_id, from.article.record.id);
+        const { issue_id, id } = from.article.record;
+        void openArticle(issue_id, id, place);
       } else screen = from;
     } else if (screen.name === "article") void openToc(screen.toc.toc.issue.id);
     else void openShelf();
@@ -119,10 +179,6 @@
 
   function goToToc() {
     if (screen.name !== "shelf") void openToc(screen.toc.toc.issue.id);
-  }
-
-  function showOriginal() {
-    if (screen.name === "article") openPages(screen.article.record.article.page_label, false);
   }
 
   async function importPaths(paths: string[]) {
@@ -147,7 +203,19 @@
     await importPaths((await guard(api.pickPdfs())) ?? []);
   }
 
+  /** Tab 在文章和原版之间切换；设置面板打开时保留原本的焦点移动。 */
+  function toggleOriginal(e: KeyboardEvent) {
+    if (document.querySelector('[role="dialog"]')) return;
+    const fromArticle = screen.name === "original" && screen.from.name === "article";
+    if (screen.name !== "article" && !fromArticle) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (fromArticle) back();
+    else void showOriginal();
+  }
+
   function onkeydown(e: KeyboardEvent) {
+    if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.shiftKey) toggleOriginal(e);
     if (!e.ctrlKey || e.altKey) return;
     let zoom: number;
     if (e.key === "=" || e.key === "+") zoom = settings.zoom + ZOOM.step;
@@ -203,7 +271,7 @@
     {settings}
     {change}
     back={screen.name === "shelf" ? null : back}
-    toToc={screen.name === "article" || screen.name === "pages" ? goToToc : null}
+    toToc={screen.name === "article" || screen.name === "original" ? goToToc : null}
     original={screen.name === "article" ? showOriginal : null}
   />
 
@@ -243,15 +311,26 @@
     {:else if screen.name === "article"}
       {#key screen.article}
         <ArticleViewer
+          bind:this={articleView}
+          at={screen.at}
           view={screen.article}
           next={nextArticle(screen.toc.toc.sections, screen.article.record.id)}
           marker={settings.lastReadMarker}
           openNext={(a) => void openArticle(a.issue_id, a.id)}
-          openPages={(label) => openPages(label, false)}
+          openOriginal={showOriginal}
         />
       {/key}
     {:else}
-      <PageViewer view={screen.toc} label={screen.label} showAds={screen.showAds} />
+      {#key screen}
+        <OriginalView
+          view={screen.toc}
+          index={screen.index}
+          label={screen.label}
+          showAds={screen.showAds}
+          highlight={screen.highlight}
+          open={openTarget}
+        />
+      {/key}
     {/if}
   </div>
 </main>

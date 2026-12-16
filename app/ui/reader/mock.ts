@@ -69,10 +69,19 @@ function sections(issueId: number): TocSection[] {
   }));
 }
 
+// 编造的版面区域：页面图 900×1600 px，即 432×768 pt
+function region(n: number, i: number) {
+  const jumped = n % 8 === 0 && i >= 8;
+  return {
+    page_label: jumped ? "A6" : `A${1 + (n % 8)}`,
+    rect: { x: 40 + (i % 2) * 190, y: 80 + (Math.floor(i / 2) % 4) * 160, width: 170, height: 140 },
+  };
+}
+
 function article(id: number) {
   const issueId = Math.floor(id / 1000);
   const e = entry(issueId, id % 1000);
-  const paragraphs: Paragraph[] = Array.from({ length: 16 }, (_, i) => ({
+  const paragraphs: (Paragraph & { regions?: ReturnType<typeof region>[] })[] = Array.from({ length: 16 }, (_, i) => ({
     id: `p${i + 1}`,
     kind: i === 6 ? "subhead" : i === 10 ? "list_item" : "body",
     text:
@@ -80,6 +89,7 @@ function article(id: number) {
         ? "What Happens Next"
         : Array.from({ length: 4 }, (_, j) => SENTENCES[(i + j) % SENTENCES.length]).join(" "),
   }));
+  paragraphs.forEach((p, i) => (p.regions = [region(id % 1000, i)]));
   const figure = (fid: string, after: string | null): Figure => ({
     id: fid,
     after_paragraph: after,
@@ -142,6 +152,16 @@ export async function call(command: string, args: Record<string, unknown>): Prom
       return toc(args.issueId as number);
     case "get_article":
       return article(args.articleId as number);
+    case "page_regions":
+      return Array.from({ length: 8 }, (_, n) => {
+        const a = article((args.issueId as number) * 1000 + n).record.article;
+        const paragraphs = a.paragraphs.map((p, i) => ({ pid: p.id, regions: [region(n, i)] }));
+        return {
+          article_id: (args.issueId as number) * 1000 + n,
+          regions: paragraphs.flatMap((p) => p.regions),
+          paragraphs,
+        };
+      });
     case "save_progress": {
       const { articleId, pid, fraction, finished } = args as {
         articleId: number;

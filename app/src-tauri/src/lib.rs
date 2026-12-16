@@ -95,6 +95,7 @@ pub fn run() {
             commands::list_issues,
             commands::get_toc,
             commands::get_article,
+            commands::page_regions,
             commands::save_progress,
             commands::last_read,
             commands::import_pdfs,

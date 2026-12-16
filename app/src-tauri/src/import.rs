@@ -219,6 +219,11 @@ mod tests {
             }
         }
         assert!(figures > 0);
+        let regions = crate::commands::regions_of_issue(&lib, id).unwrap();
+        let json = serde_json::to_value(&regions).unwrap();
+        let listed: usize = toc.sections.iter().map(|s| s.articles.len()).sum();
+        assert_eq!(regions.len(), listed);
+        assert!(json[0]["paragraphs"][0]["regions"][0]["page_label"].is_string());
         drop(lib);
         let again = import_one(&library, &dirs, &pdf, &mut |_| {});
         assert_eq!(again.status, Status::Duplicate);

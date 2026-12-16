@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
+  ArticleRegions,
   ArticleView,
   ImportOutcome,
   ImportProgress,
@@ -26,6 +27,8 @@ export const setSetting = (key: string, value: unknown) =>
 export const listIssues = () => call<IssueView[]>("list_issues");
 export const getToc = (issueId: number) => call<TocView>("get_toc", { issueId });
 export const getArticle = (articleId: number) => call<ArticleView>("get_article", { articleId });
+export const pageRegions = (issueId: number) =>
+  call<ArticleRegions[]>("page_regions", { issueId });
 export const saveProgress = (
   articleId: number,
   pid: string | null,

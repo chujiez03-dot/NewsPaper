@@ -1,7 +1,15 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { fileSrc, saveProgress } from "./api.ts";
-  import { anchorOf, fractionOf, isFinished, resumePid, type Box } from "./progress.ts";
+  import {
+    anchorOf,
+    currentPid,
+    fractionOf,
+    isFinished,
+    resumePid,
+    type Box,
+    type Place,
+  } from "./progress.ts";
   import type { ArticleEntry, ArticleView, Figure } from "./types.ts";
 
   let {
@@ -9,20 +17,25 @@
     next,
     marker,
     openNext,
-    openPages,
+    openOriginal,
+    at,
   }: {
     view: ArticleView;
     next: ArticleEntry | null;
     marker: boolean;
     openNext: (article: ArticleEntry) => void;
-    openPages: (label: string) => void;
+    openOriginal: () => void;
+    /** 从原版回来或点原版进来时要停的位置；不给就按阅读进度 */
+    at?: Place;
   } = $props();
 
   // 组件按文章重建（父级 {#key}），这里只取初值
   // svelte-ignore state_referenced_locally
   const { record, progress, issue_dir } = view;
   const article = record.article;
-  const resume = resumePid(progress);
+  // svelte-ignore state_referenced_locally
+  const start = at;
+  const resume = start === undefined ? resumePid(progress) : null;
   const figuresAfter = new Map<string | null, Figure[]>();
   for (const f of article.figures) {
     figuresAfter.set(f.after_paragraph, [...(figuresAfter.get(f.after_paragraph) ?? []), f]);
@@ -45,6 +58,15 @@
       const r = el.getBoundingClientRect();
       return { pid: el.dataset.pid!, top: r.top - base, bottom: r.bottom - base };
     });
+  }
+
+  /** 当前位置（回来时用）和当前段落（原版里高亮）。 */
+  export function position(): { place: Place; pid: string | null } {
+    const all = boxes();
+    return {
+      place: anchorOf(all, scroller.scrollTop),
+      pid: currentPid(all, scroller.scrollTop),
+    };
   }
 
   function flush() {
@@ -82,6 +104,11 @@
       if (!alive) return;
       scroller.focus({ preventScroll: true });
       if (resume) (body.querySelector(".marker") ?? element(resume))?.scrollIntoView();
+      const target = start && element(start.pid);
+      if (start && target) {
+        target.scrollIntoView();
+        scroller.scrollTop -= start.offset;
+      }
       remember();
       observer = new ResizeObserver(keepPlace);
       observer.observe(body);
@@ -127,7 +154,7 @@
     {#if article.confidence < 0.7}
       <p class="warning" lang="zh-CN">
         ● 排版可能有误，可对照原版。
-        <button onclick={() => openPages(article.page_label)}>看原版</button>
+        <button onclick={openOriginal}>看原版</button>
       </p>
     {/if}
     {@render figures(null)}

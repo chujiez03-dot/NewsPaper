@@ -16,6 +16,15 @@ export function anchorOf(boxes: Box[], scrollTop: number): { pid: string; offset
   return box ? { pid: box.pid, offset: box.top } : null;
 }
 
+/** 文章里的一个位置：段落和它顶部相对阅读区的偏移。null 表示文章开头。 */
+export type Place = { pid: string; offset: number } | null;
+
+/** 对照原版时算作「当前」的段落：只露出一点底边的不算。停在开头时为 null。 */
+export function currentPid(boxes: Box[], scrollTop: number): string | null {
+  if (scrollTop <= 0) return null;
+  return boxes.find((b) => b.bottom > 60)?.pid ?? null;
+}
+
 export function fractionOf(scrollTop: number, scrollHeight: number, viewport: number): number {
   const max = scrollHeight - viewport;
   if (max <= 1) return 1;

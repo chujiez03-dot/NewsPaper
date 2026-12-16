@@ -2,6 +2,7 @@
 
 use crate::import::{self, ImportOutcome, ImportProgress};
 use crate::{AppState, lock};
+use duibao_contracts::common::SourceRegion;
 use duibao_library::{ArticleRecord, IssueSummary, Library, Progress, Toc};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -51,6 +52,20 @@ pub(crate) struct LastRead {
     date: String,
 }
 
+#[derive(Serialize)]
+pub(crate) struct ParagraphRegions {
+    pid: String,
+    regions: Vec<SourceRegion>,
+}
+
+/// 一篇文章在原版上占的区域，原版对照里用来高亮和点击跳转。
+#[derive(Serialize)]
+pub(crate) struct ArticleRegions {
+    article_id: i64,
+    regions: Vec<SourceRegion>,
+    paragraphs: Vec<ParagraphRegions>,
+}
+
 fn text(e: duibao_library::Error) -> String {
     e.to_string()
 }
@@ -81,6 +96,29 @@ pub(crate) fn put_setting(lib: &Library, key: &str, value: &Value) -> CmdResult<
         return Err(format!("未知的设置项：{key}"));
     }
     lib.set_setting(key, value).map_err(text)
+}
+
+pub(crate) fn regions_of_issue(lib: &Library, issue_id: i64) -> CmdResult<Vec<ArticleRegions>> {
+    let toc = lib.toc(issue_id).map_err(text)?;
+    toc.sections
+        .iter()
+        .flat_map(|s| &s.articles)
+        .map(|entry| {
+            let article = lib.article(entry.id).map_err(text)?.article;
+            Ok(ArticleRegions {
+                article_id: entry.id,
+                regions: article.regions,
+                paragraphs: article
+                    .paragraphs
+                    .into_iter()
+                    .map(|p| ParagraphRegions {
+                        pid: p.id,
+                        regions: p.regions,
+                    })
+                    .collect(),
+            })
+        })
+        .collect()
 }
 
 pub(crate) fn continue_reading(
@@ -150,6 +188,14 @@ pub(crate) async fn get_article(
         progress: lib.progress(article_id).map_err(text)?,
         record,
     })
+}
+
+#[tauri::command]
+pub(crate) async fn page_regions(
+    state: State<'_, AppState>,
+    issue_id: i64,
+) -> CmdResult<Vec<ArticleRegions>> {
+    regions_of_issue(&*library(&state)?, issue_id)
 }
 
 #[tauri::command]

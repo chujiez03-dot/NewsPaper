@@ -18,14 +18,16 @@
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 一 | 导入（最小版）、书架、目录、阅读、缩放、字号、主题、进度、广告页看图 | 完成 |
-| 二 | Tab 原版对照和段落高亮、缩放拖动、点原版跳文章、段落复制、图片放大、书签 | 未做 |
+| 二（第一批） | Tab 原版对照和段落高亮、缩放拖动、点原版跳文章 | 完成 |
+| 二（第二批） | 段落复制、图片放大、书签 | 未做 |
 | 三 | 分页模式、行距字体等排版设置（含单期）、顶栏自动淡出、F1、跟随系统主题、低内存关动画、左右分屏 | 未做 |
 
 ## 文件
 | 文件 | 内容 |
 |---|---|
 | `Reader.svelte` | 页面切换、设置、导入、快捷键 |
-| `Shelf` `Toc` `ArticleView` `PageViewer` `TopBar` `.svelte` | 各视图 |
+| `Shelf` `Toc` `ArticleView` `OriginalView` `TopBar` `.svelte` | 各视图 |
+| `original.ts` | 坐标换算（pt → 150 dpi 像素）、点击命中、缩放，有测试 |
 | `VirtualList.svelte` + `virtual.ts` | 变高虚拟滚动（书架、目录） |
 | `api.ts` / `types.ts` | 命令封装；类型按契约手写 |
 | `settings.ts` / `progress.ts` | 纯逻辑，有测试 |
@@ -38,13 +40,19 @@
 |---|---|
 | `get_settings` `set_setting` | `ui.zoom` `ui.theme` `ui.day_theme` `reader.font_size` `reader.last_read_marker` |
 | `list_issues` `get_toc` `get_article` | 书架、目录、文章和进度 |
+| `page_regions` | 本期各文章和段落在版面上的区域 |
 | `save_progress` `last_read` | 上次读到这里、继续阅读 |
 | `import_pdfs`（事件 `import_progress`） | 依次导入 |
 
 资料库固定在「文档\读报资料库」。asset 协议只放行其中的 `报纸/`。
 
 ## 快捷键
-Ctrl + 加号 / 减号 / 0：界面缩放；Ctrl + 滚轮：正文字号。
+Ctrl + 加号 / 减号 / 0：界面缩放；Ctrl + 滚轮：文章里调字号，原版里缩放图片。
+Tab：文章和原版之间切换（设置面板打开时 Tab 照常移动焦点，Shift+Tab 不受影响）。
+
+## 原版页面的内存
+一次只有一张页面图。WebView2 会把解码过的大图留在 GPU 进程里，所以 `tauri.conf.json` 里关掉了 GPU 光栅化
+（`additionalBrowserArgs`；改它时要保留前面 Tauri 默认的 `--disable-features`）。
 
 ## 开发和测试
 ```powershell
