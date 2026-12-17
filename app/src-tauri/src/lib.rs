@@ -3,6 +3,7 @@
 mod annotate;
 mod commands;
 mod export;
+mod export_auto;
 mod import;
 mod learn;
 mod overview;
@@ -113,6 +114,7 @@ pub fn run() {
                 dictionary: Dictionary::new(dictionary_path(app)),
                 ai: Arc::new(NoAi),
             });
+            export_auto::init(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -151,6 +153,7 @@ pub fn run() {
             export::export_obsidian,
             export::export_summary,
             export::set_export_callout,
+            export_auto::set_export_auto,
             learn::lookup_word,
             learn::add_word,
             learn::remove_word,

@@ -522,3 +522,23 @@ M4 计划的三个阶段到此完成。
 - 没在真实 Obsidian 里看 Callout 的渲染效果；浏览器里没有重新看对话框（只过了类型检查）。
 - 笔记里如果自己写了以 `>` 开头的引用，会在 Callout 里变成嵌套引用，属于正常的 Markdown 行为。
 - 3b 自动更新未做。
+
+## M7 export 3b：自动更新（2026-12-17，未提交）
+
+### 做了
+- 设置键 `export.auto`，**默认关**（没设置或值不是布尔都当关，有测试）；开关在「导出」对话框，旁边显示「上次自动导出」的时间和结果，有被跳过的文件时列出。
+- `app/src-tauri/src/export_auto.rs`：防抖 `DEBOUNCE = 10 秒`（常量，方便调）；命令里只调 `notify_changed()` 记下变化，后台线程在 10 秒没有新变化后跑完整导出（`export_everything`，和手动「导出」同一个函数）。导出进行中再有变化，结束后再补一次；没有待办时线程退出；关闭时不记录、不开线程；没选文件夹不导出。
+- 手动「导出」、汇总页导出和自动导出共用一把锁，后按的等先开始的结束，不并行。
+- 触发范围：划线、笔记（`save_annotation`）、删除、恢复、标签（`tag_annotations`）、颜色（`save_color`、`delete_color`）、主题本（`save_collection`、`delete_collection`）。生词本不触发，`learn.rs` 没动。
+- 对其他模块接线文件的改动（每处只加一行 `crate::export_auto::notify_changed();`，加在命令函数体第一行，原有逻辑没动）：
+  - `app/src-tauri/src/annotate.rs`：`save_color`、`delete_color`、`save_annotation`、`delete_annotation`、`restore_annotation` 五个命令（现在的第 136、142、180、186、192 行附近）。
+  - `app/src-tauri/src/overview.rs`：`save_collection`、`delete_collection`、`tag_annotations` 三个命令（第 44、50、61 行附近）。
+  - 因为通知放在命令开头（记「马上要变化」），而导出至少 10 秒后才跑，所以不会读到改到一半的数据；命令失败时最多多导出一次。
+- `lib.rs`：注册 `set_export_auto`，在 `setup` 里加一行 `export_auto::init(app.handle())`；`export.rs`：手动导出改走共用的 `export_everything`。
+- 测试：`app/src-tauri` 新增 7 个（防抖常量为 10 秒、默认关与乱值、连续变化只跑一次、导出中再变化补一次、关闭时不记录不开线程、关闭后丢掉待办、导出互相排队不重叠）；前端 1 个。时间由测试传入，没有等待。
+
+### 没做 / 已知问题
+- 没在真实应用里试过自动更新（线程、事件、对话框里的「上次自动导出」）。
+- 自动导出会在 10 秒后持有资料库的锁做完整导出（要扫描导出文件夹），文件夹很大时其他读写要等一下。
+- 对话框里的「10 秒」是写死的文字，改 `DEBOUNCE` 时要同步改。
+- 导出文件夹里的文件被读者正在编辑时，仍按原规则跳过并写进「上次自动导出」。

@@ -8,7 +8,7 @@
 - 标注汇总：`export_summary(…, 名字, 筛选条件, …)` 把一个筛选结果导出成 `标注汇总/<名字>.md`，按文章分组、每条带出处；只写这一个文件，完整导出不会清空它。
 - 汇总页的「导出 Markdown」按钮调用 `export_summary`（改动在 `app/ui/annotate/Overview.svelte`）。
 - **Callout（可选，默认关）**：`Options { callout: true }`（`export_notes_opts`、`export_summary_opts`；设置键 `export.callout`，默认 false，开关在「导出」对话框）。划线的摘录、出处行和笔记放进 `> [!类型] 颜色名`，元信息行（颜色、标签、日期、失效提示）仍在外面。类型：引文→`quote`、重点→`important`、例子→`example`、疑问→`question`、数据→`abstract`，其他名字（含自己改过的）→`note`。整篇和整期笔记不用 Callout。笔记、索引、主题本、汇总共用同一个渲染。切换开关后下次导出会改写区块（「我的补充」不动）。
-- 可选待办：自动更新（做的话必须默认关闭，见 docs/PROGRESS.md）。
+- **自动更新（可选，默认关）**：设置键 `export.auto`，默认 false，开关在「导出」对话框。开启后，标注相关的命令（划线、笔记、标签、颜色、删除、恢复、主题本）调用 `export_auto::notify_changed()` 记下变化，后台线程在 10 秒（常量 `DEBOUNCE`，`app/src-tauri/src/export_auto.rs`）没有新变化后，跑一次和手动「导出」相同的完整导出。生词本的变化不触发。没选文件夹时不导出；同一时间只有一个导出在跑，手动和自动导出互相排队（后到的等先开始的结束）。结果通过事件 `export_auto_done` 发给界面，对话框显示「上次自动导出」，有被跳过的文件时列出。关闭时 `notify_changed()` 只看一眼开关，不记录也不开线程。
 - 以后再做：EPUB、Anki、生词本 CSV、「导出全部数据」。EPUB 要带整篇原文，与「只导出摘录」冲突，做之前先问。
 - 双向同步是进阶选项，默认关闭，没做。
 

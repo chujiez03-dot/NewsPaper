@@ -26,13 +26,17 @@ fn callout_on(lib: &duibao_library::Library) -> CmdResult<bool> {
 pub(crate) async fn set_export_callout(state: State<'_, AppState>, on: bool) -> CmdResult<ExportStatus> {
     let lib = library(&state)?;
     lib.set_setting(CALLOUT_KEY, &serde_json::Value::Bool(on)).map_err(text)?;
-    Ok(status_of(saved_folder(&lib)?, callout_on(&lib)?))
+    current_status(&lib)
 }
 
 #[derive(Serialize)]
 pub(crate) struct ExportStatus {
     /// 用户选的文件夹，没选是 None
     folder: Option<String>,
+    /// 标注变化 10 秒后自动导出（默认 false）
+    auto: bool,
+    /// 最近一次自动导出的结果
+    last_auto: Option<crate::export_auto::AutoResult>,
     /// 用 Callout 语法显示划线（默认 false）
     callout: bool,
     /// 能导出吗
@@ -41,7 +45,14 @@ pub(crate) struct ExportStatus {
     hint: Option<String>,
 }
 
-fn saved_folder(lib: &duibao_library::Library) -> CmdResult<Option<PathBuf>> {
+fn current_status(lib: &duibao_library::Library) -> CmdResult<ExportStatus> {
+    let mut s = status_of(saved_folder(lib)?, callout_on(lib)?);
+    s.auto = crate::export_auto::auto_on(lib)?;
+    s.last_auto = crate::export_auto::last_result();
+    Ok(s)
+}
+
+pub(crate) fn saved_folder(lib: &duibao_library::Library) -> CmdResult<Option<PathBuf>> {
     Ok(lib
         .setting(KEY)
         .map_err(text)?
@@ -57,6 +68,8 @@ fn status_of(folder: Option<PathBuf>, callout: bool) -> ExportStatus {
     };
     ExportStatus {
         callout,
+        auto: false,
+        last_auto: None,
         folder: folder.map(|p| p.to_string_lossy().into_owned()),
         ready,
         hint,
@@ -66,7 +79,7 @@ fn status_of(folder: Option<PathBuf>, callout: bool) -> ExportStatus {
 #[tauri::command]
 pub(crate) async fn export_status(state: State<'_, AppState>) -> CmdResult<ExportStatus> {
     let lib = library(&state)?;
-    Ok(status_of(saved_folder(&lib)?, callout_on(&lib)?))
+    current_status(&lib)
 }
 
 /// `None` 或空字符串 = 清除设置。
@@ -85,7 +98,7 @@ pub(crate) async fn set_export_folder(
         }
         None => lib.set_setting(KEY, &serde_json::Value::Null).map_err(text)?,
     }
-    Ok(status_of(saved_folder(&lib)?, callout_on(&lib)?))
+    current_status(&lib)
 }
 
 /// 把汇总页当前的筛选结果导出成一篇 Markdown（`标注汇总/<名字>.md`）。
@@ -99,38 +112,46 @@ pub(crate) async fn export_summary(
         return Err("名字要 1 到 40 个字".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let mutex = state.library.as_ref().map_err(|e| e.clone())?;
-        let lib = lock(mutex);
-        let folder = saved_folder(&lib)?;
-        let now = time::OffsetDateTime::now_utc()
-            .format(&time::format_description::well_known::Rfc3339)
-            .map_err(|e| e.to_string())?;
-        let opts = duibao_export::Options { callout: callout_on(&lib)? };
-        duibao_export::export_summary_opts(&lib, folder.as_deref(), &name, &query, &now, opts)
-            .map_err(|e| e.to_string())
+        // 和别的导出排队，不并行
+        crate::export_auto::serialized(|| {
+            let state = app.state::<AppState>();
+            let mutex = state.library.as_ref().map_err(|e| e.clone())?;
+            let lib = lock(mutex);
+            let folder = saved_folder(&lib)?;
+            let opts = duibao_export::Options { callout: callout_on(&lib)? };
+            duibao_export::export_summary_opts(&lib, folder.as_deref(), &name, &query, &now()?, opts)
+                .map_err(|e| e.to_string())
+        })
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// 导出期间持有资料库的锁，其他读写会等一下；导出放到后台线程，不占界面。
-#[tauri::command]
-pub(crate) async fn export_obsidian(app: AppHandle) -> CmdResult<Report> {
-    tauri::async_runtime::spawn_blocking(move || {
+fn now() -> CmdResult<String> {
+    time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .map_err(|e| e.to_string())
+}
+
+/// 完整导出（手动和自动更新共用）。持有资料库的锁，并和别的导出排队。
+pub(crate) fn export_everything(app: &AppHandle) -> CmdResult<Report> {
+    crate::export_auto::serialized(|| {
         let state = app.state::<AppState>();
         let mutex = state.library.as_ref().map_err(|e| e.clone())?;
         let lib = lock(mutex);
         let folder = saved_folder(&lib)?;
-        let now = time::OffsetDateTime::now_utc()
-            .format(&time::format_description::well_known::Rfc3339)
-            .map_err(|e| e.to_string())?;
         let opts = duibao_export::Options { callout: callout_on(&lib)? };
-        duibao_export::export_notes_opts(&lib, folder.as_deref(), &now, opts)
+        duibao_export::export_notes_opts(&lib, folder.as_deref(), &now()?, opts)
             .map_err(|e| e.to_string())
     })
-    .await
-    .map_err(|e| e.to_string())?
+}
+
+/// 导出期间持有资料库的锁，其他读写会等一下；导出放到后台线程，不占界面。
+#[tauri::command]
+pub(crate) async fn export_obsidian(app: AppHandle) -> CmdResult<Report> {
+    tauri::async_runtime::spawn_blocking(move || export_everything(&app))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

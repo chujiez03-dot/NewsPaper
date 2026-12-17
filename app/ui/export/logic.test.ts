@@ -36,3 +36,12 @@ test("summary mentions the vocabulary and collections", () => {
   const text = summary({ ...base, created: 3, words: 12, collections: 2, annotations: 5 });
   assert.equal(text, "新建 3 个文件，生词本 12 个词，2 个主题本（共 5 条标注）");
 });
+
+import { autoLine } from "./logic.ts";
+
+test("auto export line shows failure or summary", () => {
+  assert.match(autoLine({ at: "2030-01-01T08:00:00Z", report: null, error: "磁盘已满" }), /失败：磁盘已满/);
+  const ok = autoLine({ at: "2030-01-01T08:00:00Z", report: { ...base, updated: 1, annotations: 3 }, error: null });
+  assert.match(ok, /更新 1 个（共 3 条标注）/);
+  assert.match(autoLine({ at: "坏时间", report: null, error: "x" }), /坏时间/);
+});

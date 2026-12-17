@@ -41,11 +41,13 @@ pub(crate) async fn save_collection(
     name: String,
     filter: AnnotationQuery,
 ) -> CmdResult<i64> {
+    crate::export_auto::notify_changed();
     put_collection(&*library(&state)?, id, &name, &filter)
 }
 
 #[tauri::command]
 pub(crate) async fn delete_collection(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    crate::export_auto::notify_changed();
     library(&state)?.delete_collection(id).map_err(text)
 }
 
@@ -56,6 +58,7 @@ pub(crate) async fn tag_annotations(
     tag: String,
     add: bool,
 ) -> CmdResult<usize> {
+    crate::export_auto::notify_changed();
     library(&state)?
         .tag_annotations(&ids, &tag, add)
         .map_err(text)

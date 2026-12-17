@@ -2,7 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import * as api from "./api.ts";
-  import { shortPath, summary } from "./logic.ts";
+  import { autoLine, shortPath, summary } from "./logic.ts";
   import type { ExportReport, ExportStatus } from "./types.ts";
 
   let { close }: { close: () => void } = $props();
@@ -40,6 +40,12 @@
     }
   }
 
+  async function toggleAuto(on: boolean) {
+    await guard(api.setExportAuto(on));
+    const next = await guard(api.exportStatus());
+    if (next) status = next;
+  }
+
   async function toggleCallout(on: boolean) {
     const next = await guard(api.setExportCallout(on));
     if (next) status = next;
@@ -58,6 +64,9 @@
   onMount(() => {
     dialog.showModal();
     void guard(api.exportStatus()).then((s) => s && (status = s));
+    let stop = () => {};
+    void api.onAutoDone((r) => status && (status = { ...status, last_auto: r })).then((f) => (stop = f));
+    return () => stop();
   });
 </script>
 
@@ -102,6 +111,25 @@
     />
     用 Obsidian 的 Callout 语法显示划线（按颜色区分「引文」「重点」等）
   </label>
+
+  <label class="option">
+    <input
+      type="checkbox"
+      checked={status?.auto ?? false}
+      onchange={(e) => void toggleAuto(e.currentTarget.checked)}
+    />
+    标注变化 10 秒后自动更新导出文件（默认关闭；需要先选好文件夹）
+  </label>
+  {#if status?.auto && status.last_auto}
+    <p class="muted" aria-live="polite">{autoLine(status.last_auto)}</p>
+    {#if status.last_auto.report?.skipped.length}
+      <ul>
+        {#each status.last_auto.report.skipped as s (s.path)}
+          <li><span class="clip" title={s.path}>{shortPath(s.path)}</span>：{s.reason}</li>
+        {/each}
+      </ul>
+    {/if}
+  {/if}
 
   <div class="row">
     <button

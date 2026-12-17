@@ -18,3 +18,15 @@ export function summary(r: ExportReport): string {
 export function shortPath(path: string, max = 48): string {
   return path.length <= max ? path : `…${path.slice(path.length - max + 1)}`;
 }
+
+import type { AutoResult } from "./types.ts";
+
+/** 「上次自动导出」那一行。 */
+export function autoLine(r: AutoResult): string {
+  const when = new Date(r.at);
+  const time = Number.isNaN(when.getTime())
+    ? r.at
+    : when.toLocaleString("zh-CN", { hour12: false, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  if (r.error) return `上次自动导出（${time}）失败：${r.error}`;
+  return `上次自动导出（${time}）：${r.report ? summary(r.report) : "完成"}`;
+}

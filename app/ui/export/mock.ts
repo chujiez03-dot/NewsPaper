@@ -5,16 +5,21 @@ import type { ExportReport, ExportStatus } from "./types.ts";
 
 let folder: string | null = null;
 let callout = false;
+let auto = false;
 
 function status(): ExportStatus {
   return folder
-    ? { folder, callout, ready: true, hint: null }
-    : { folder: null, callout, ready: false, hint: "请先在设置里选择导出文件夹" };
+    ? { folder, callout, auto, last_auto: null, ready: true, hint: null }
+    : { folder: null, callout, auto, last_auto: null, ready: false, hint: "请先在设置里选择导出文件夹" };
 }
 
 export async function call(command: string, args: Record<string, unknown>): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 120));
   if (command === "export_status") return status();
+  if (command === "set_export_auto") {
+    auto = Boolean(args.on);
+    return auto;
+  }
   if (command === "set_export_callout") {
     callout = Boolean(args.on);
     return status();

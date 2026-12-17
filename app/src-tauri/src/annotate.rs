@@ -133,11 +133,13 @@ fn adopt_note_color(lib: &mut Library) -> CmdResult<()> {
 
 #[tauri::command]
 pub(crate) async fn save_color(state: State<'_, AppState>, color: Color) -> CmdResult<i64> {
+    crate::export_auto::notify_changed();
     put_color(&mut *library(&state)?, color)
 }
 
 #[tauri::command]
 pub(crate) async fn delete_color(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    crate::export_auto::notify_changed();
     drop_color(&*library(&state)?, id)
 }
 
@@ -175,16 +177,19 @@ pub(crate) async fn save_annotation(
     state: State<'_, AppState>,
     annotation: Annotation,
 ) -> CmdResult<()> {
+    crate::export_auto::notify_changed();
     library(&state)?.save_annotation(&annotation).map_err(text)
 }
 
 #[tauri::command]
 pub(crate) async fn delete_annotation(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    crate::export_auto::notify_changed();
     library(&state)?.delete_annotation(&id).map_err(text)
 }
 
 #[tauri::command]
 pub(crate) async fn restore_annotation(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    crate::export_auto::notify_changed();
     library(&state)?.restore_annotation(&id).map_err(text)
 }
 
