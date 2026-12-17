@@ -23,7 +23,7 @@ if ($Version) {
 # 3. 构建（需要联网：下载 Microsoft 的离线 WebView2 安装程序；应用本身不联网）
 Push-Location $app
 try {
-    & npm @args
+    & npm @tauriArgs
     if ($LASTEXITCODE -ne 0) { throw 'tauri build 失败' }
 } finally {
     Pop-Location
