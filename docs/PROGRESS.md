@@ -755,3 +755,19 @@ M4 计划的三个阶段到此完成。
 - 没在真实应用和安装包里试过（阶段 4 在新账号上验证）：真实许可证文件的读取、Rust 清单（2.3 MB）分段显示的流畅度。
 - 资料库打不开等少数启动错误仍是技术性文字；只处理了缺 pdfium.dll。
 - 导出文件夹、AI 的引导是文字说明，没有「设置」向导（SPEC 的 4 步引导未做，按用户决定简化）。
+
+## M9 release 阶段 3：CI 和 README（2026-12-17）
+
+### 做了
+- `app/scripts/release-build.ps1`：CI 和本机共用。下载资源（`-SkipFetch` 可跳过）→ 按 `-Version` 覆盖版本号 → `tauri build` → 检查大小（超过 500 MB 失败）→ 写 `SHA256SUMS.txt`。不推送、不发布。
+- `.github/workflows/release.yml`：只在推送 `v*` 标签时运行（没有分支和手动触发）。顺序：`npm ci`、`npm run check`、`npm test`、`npm run build`、下载资源、`cargo test --workspace`、构建安装包、`gh release create` 上传安装包和校验值。不再用 tauri-action，这样大小检查在发布之前。
+- `app/README.release.md` 重写：安装、SmartScreen「更多信息 → 仍要运行」、数据位置、卸载、没有自动更新、发布流程、本机构建命令。
+
+### 本地验证（干净克隆，没有推标签）
+- 在 scratchpad 里 `git clone` 本分支，按 CI 的顺序跑：`npm ci`、check、`npm test`、`npm run build`、下载资源、`cargo test --workspace`、`release-build.ps1 -SkipFetch -Version 0.0.2`，全部通过。
+- 产物 `duibao_0.0.2_x64-setup.exe` 304.66 MiB，SHA-256 `81b1d98b…`；脚本没有留下 `tauri.release.json`，克隆保持干净。
+- 过程中发现并修复：脚本里 `npm @args` 应为 `@tauriArgs`。
+
+### 没做 / 已知问题
+- 没在 GitHub Actions 上跑过（会发布，按要求不推标签）。`gh release create` 步骤、`github.ref_name` 的版本号截取、actions 版本（沿用 v0.0.1 发布时能跑通的 v7）只能在真正发布时验证。
+- 打包机需要联网（下载 pdfium、词典、NSIS 工具和 Microsoft 的离线 WebView2）。
