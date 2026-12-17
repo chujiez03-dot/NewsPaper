@@ -45,6 +45,10 @@ pub(crate) fn is_garbled(text: &str) -> bool {
 /// 纯填字页的正文字符数接近 0；同版有一篇专题或续文的页面至少上千。
 const CROSSWORD_BODY_MAX: usize = 1000;
 
+/// 纯行情页的 Exchange 正文字符数不超过一百（样张实测最多 82）；
+/// 同版有整篇文章或续文的页面至少三千以上（实测 3593–7681）。
+const DATA_BODY_MAX: usize = 2000;
+
 pub(crate) fn classify(glyphs: &[Glyph], text: &str) -> PageKind {
     let visible = || glyphs.iter().filter(|g| g.ch != ' ' && g.rotation == 0.0);
     let total = visible().count();
@@ -57,7 +61,8 @@ pub(crate) fn classify(glyphs: &[Glyph], text: &str) -> PageKind {
     // 填字游戏常和一篇文章同版，有大量正文的仍算新闻页
     let body = visible().filter(|g| g.font.contains("Exchange")).count();
 
-    if tiny * 2 > total && digits * 20 > total * 3 {
+    // 行情表常和一篇文章（或续文）同版：正文字数达到 DATA_BODY_MAX 的不算数据页
+    if tiny * 2 > total && digits * 20 > total * 3 && body < DATA_BODY_MAX {
         PageKind::Data
     } else if is_crossword(text) && body < CROSSWORD_BODY_MAX {
         PageKind::Other
@@ -173,6 +178,28 @@ mod tests {
         let puzzle = format!("{clues}{across}");
         let g = glyphs(&puzzle, "ExchangeBook", 8.5);
         assert_eq!(classify(&g, &puzzle), PageKind::Other);
+    }
+
+    fn mixed(article_repeats: usize) -> (Vec<Glyph>, String) {
+        let article = "the market fell on Tuesday ".repeat(article_repeats);
+        let table = "IBM 123.45 -0.67 ".repeat(1500);
+        let mut g = glyphs(&article, "ExchangeBook", 8.5);
+        g.extend(glyphs(&table, "DJ5RetinaNr-Light", 5.0));
+        (g, format!("{article}\n{table}"))
+    }
+
+    #[test]
+    fn data_page_with_a_real_article_is_news() {
+        // 约 4000 个正文字符加一大块小字行情表
+        let (g, text) = mixed(200);
+        assert_eq!(classify(&g, &text), PageKind::News);
+    }
+
+    #[test]
+    fn data_page_with_only_a_little_body_text_stays_data() {
+        // 表头、小标题之类的少量正文（约 700 字符）不改变判断
+        let (g, text) = mixed(30);
+        assert_eq!(classify(&g, &text), PageKind::Data);
     }
 
     #[test]

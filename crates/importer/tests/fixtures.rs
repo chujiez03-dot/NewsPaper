@@ -115,7 +115,8 @@ fn weekend_issue() {
     assert_eq!(result.info.date, "2026-12-12");
     assert!(result.info.weekend);
     assert_eq!(result.pages.len(), 60);
-    assert_eq!(labels(&result, PageKind::Data), ["B6", "B7", "B8", "B9"]);
+    // B9 是行情表加整篇文章的混合页，按新闻页处理（见 classify.rs 的 DATA_BODY_MAX）
+    assert_eq!(labels(&result, PageKind::Data), ["B6", "B7", "B8"]);
     assert_eq!(labels(&result, PageKind::Other), ["C7"]);
     check_common(&result, &out);
 
