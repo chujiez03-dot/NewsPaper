@@ -16,7 +16,7 @@ $cfg = Join-Path $app 'src-tauri\tauri.release.json'
 if (Test-Path $cfg) { Remove-Item $cfg }
 if ($Version) {
     if ($Version -notmatch '^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$') { throw "版本号格式不对：$Version" }
-    Set-Content -Path $cfg -Value "{`"version`":`"$Version`"}" -Encoding utf8NoBOM
+    [IO.File]::WriteAllText($cfg, "{`"version`":`"$Version`"}", (New-Object Text.UTF8Encoding $false))
     $tauriArgs += @('--', '--config', 'src-tauri/tauri.release.json')
 }
 
@@ -38,6 +38,6 @@ $setup = $installers[0]
 if ($Version -and $setup.Name -notlike "*_${Version}_*") { throw "安装包版本不对：$($setup.Name)" }
 if ($setup.Length -gt $hardLimit) { throw "安装包 $([math]::Round($setup.Length/1MB,1)) MB，超过 500 MB 上限" }
 $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
-Set-Content -Path (Join-Path $out 'SHA256SUMS.txt') -Value "$hash  $($setup.Name)" -Encoding utf8NoBOM
+[IO.File]::WriteAllText((Join-Path $out "SHA256SUMS.txt"), "$hash  $($setup.Name)`n", (New-Object Text.UTF8Encoding $false))
 Write-Host ("安装包：{0}  {1:N2} MiB  SHA256 {2}" -f $setup.FullName, ($setup.Length / 1MB), $hash)
 if ($env:GITHUB_OUTPUT) { "installer=$($setup.FullName)`nsums=$(Join-Path $out 'SHA256SUMS.txt')" | Add-Content $env:GITHUB_OUTPUT }
