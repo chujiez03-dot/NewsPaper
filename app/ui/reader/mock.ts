@@ -171,6 +171,11 @@ export async function call(command: string, args: Record<string, unknown>): Prom
       return;
     case "list_issues":
       return issues;
+    case "extract_region_text":
+      // 假数据：左半页当作有文字，右半页当作图片
+      return (args.rect as { x: number }).x < 200
+        ? { kind: "text", text: "Shares rose on Tuesday after an international trade deal.\n\nAnalysts were cautious." }
+        : { kind: "empty", text: "" };
     case "get_toc":
       return toc(args.issueId as number);
     case "get_article":

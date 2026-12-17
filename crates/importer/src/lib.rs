@@ -5,10 +5,12 @@ mod images;
 mod issue_info;
 mod ocr;
 mod pdf;
+mod region;
 mod spread;
 mod text;
 
 pub use issue_info::IssueInfo;
+pub use region::{RegionText, RegionTextKind};
 
 use duibao_contracts::SCHEMA_VERSION;
 use duibao_contracts::common::Rect;
@@ -122,6 +124,30 @@ impl Importer {
             ..rect
         };
         pdf::render(&page, region, dpi / 72.0)
+    }
+
+    /// 第 `ordinal` 个页面（按导入顺序，跨页算左右两页）在 PDF 里的页号和左右半页。
+    /// 只读页面尺寸；超出页数返回 None。
+    pub fn locate_page(
+        &self,
+        pdf_path: &Path,
+        ordinal: u32,
+    ) -> Result<Option<(u32, Option<SpreadHalf>)>> {
+        let document = self.pdfium.load_pdf_from_file(pdf_path, None)?;
+        region::locate(&document, ordinal)
+    }
+
+    /// 框选取字：只读文字层。`rect` 是该页面（跨页时为半页）里的坐标，单位 pt。
+    /// 取完立即释放文档，不写文件。
+    pub fn text_in_region(
+        &self,
+        pdf_path: &Path,
+        pdf_page_index: u32,
+        half: Option<SpreadHalf>,
+        rect: Rect,
+    ) -> Result<RegionText> {
+        let document = self.pdfium.load_pdf_from_file(pdf_path, None)?;
+        region::extract(&document, pdf_page_index, half, rect)
     }
 }
 

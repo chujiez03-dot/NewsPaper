@@ -1,8 +1,18 @@
 <!-- 原版对照：单页图，可缩放拖动，高亮当前段落，点文章区域回到重排版本。 -->
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { fileSrc } from "./api.ts";
-  import { box, clampScale, hitTest, PX_PER_PT, SCALE, scrollAfterZoom, type Target } from "./original.ts";
+  import { extractRegionText, fileSrc } from "./api.ts";
+  import {
+    box,
+    clampScale,
+    hitTest,
+    PX_PER_PT,
+    regionNotice,
+    SCALE,
+    scrollAfterZoom,
+    selectionRect,
+    type Target,
+  } from "./original.ts";
   import { PAGE_KIND_NAMES, visiblePages } from "./progress.ts";
   import type { ArticleRegions, SourceRegion, TocView } from "./types.ts";
 
@@ -86,6 +96,85 @@
     if (sheet && size) void zoomTo((sheet.clientWidth / size.width) * factor, x, y);
   };
 
+  // 框选取字：按 X（或点小按钮）进入，拖出矩形，松手后取字；Esc 取消
+  let picking = $state(false);
+  /** 正在拖的框，屏幕坐标 */
+  let band = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  /** 取字弹窗：null = 没开；text 为 null 表示还在取 */
+  let grabbed = $state<{ text: string | null; notice: string | null; copied: boolean } | null>(null);
+  let grabSeq = 0;
+
+  const bandStyle = $derived.by(() => {
+    if (!band || !sheet) return null;
+    const r = sheet.getBoundingClientRect();
+    return {
+      left: Math.min(band.x0, band.x1) - r.left,
+      top: Math.min(band.y0, band.y1) - r.top,
+      width: Math.abs(band.x1 - band.x0),
+      height: Math.abs(band.y1 - band.y0),
+    };
+  });
+
+  function togglePicking() {
+    picking = !picking;
+    band = null;
+    if (picking) grabbed = null;
+  }
+
+  async function grab(from: { x: number; y: number }, to: { x: number; y: number }) {
+    if (!sheet || !size || !page) return;
+    const rect = selectionRect(from, to, sheet.getBoundingClientRect(), size.width, size.height);
+    if (!rect) return; // 手滑，留在框选状态
+    picking = false;
+    const mine = ++grabSeq;
+    grabbed = { text: null, notice: null, copied: false };
+    // 序号取完整页面列表里的位置（含被隐藏的广告页），和导入时一致
+    const ordinal = view.toc.pages.findIndex((p) => p.label === page.label);
+    try {
+      const got = await extractRegionText(view.toc.issue.id, ordinal, rect);
+      if (mine !== grabSeq || !grabbed) return;
+      const notice = regionNotice(got.kind);
+      grabbed = { text: notice ? null : got.text, notice, copied: false };
+      await tick();
+      const overlay = document.querySelector<HTMLElement>(".overlay");
+      if (overlay) focusFirst(overlay);
+    } catch (e) {
+      if (mine !== grabSeq || !grabbed) return;
+      grabbed = { text: null, notice: typeof e === "string" ? e : "取字没有成功，请再试一次", copied: false };
+    }
+  }
+
+  function closeGrab() {
+    grabSeq++;
+    grabbed = null;
+    scroller.focus({ preventScroll: true });
+  }
+
+  async function copyGrab() {
+    if (!grabbed?.text) return;
+    await navigator.clipboard.writeText(grabbed.text);
+    grabbed.copied = true;
+  }
+
+  /** 弹窗打开时把焦点放到第一个可用的按钮上 */
+  function focusFirst(node: HTMLElement) {
+    node.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      if (grabbed) closeGrab();
+      else if (picking) togglePicking();
+      return;
+    }
+    // 单个字母 X：这个视图里没有文字输入框；下拉框聚焦时字母用来选项，不抢
+    const target = e.target as HTMLElement;
+    if (e.key.toLowerCase() !== "x" || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    if (/^(SELECT|INPUT|TEXTAREA)$/.test(target.tagName) || document.querySelector('[role="dialog"]')) return;
+    e.preventDefault();
+    togglePicking();
+  }
+
   // 拖动平移；移动不到 5px 算点击
   let drag: { x: number; y: number; left: number; top: number; moved: boolean } | null = null;
 
@@ -93,10 +182,18 @@
     if (e.button !== 0 || e.pointerType !== "mouse" || !sheet?.contains(e.target as Node)) return;
     e.preventDefault();
     scroller.setPointerCapture(e.pointerId);
+    if (picking) {
+      band = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY };
+      return;
+    }
     drag = { x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, moved: false };
   }
 
   function move(e: PointerEvent) {
+    if (band) {
+      band = { ...band, x1: e.clientX, y1: e.clientY };
+      return;
+    }
     if (!drag) return;
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
@@ -105,6 +202,12 @@
   }
 
   function up(e: PointerEvent) {
+    if (band) {
+      const done = band;
+      band = null;
+      void grab({ x: done.x0, y: done.y0 }, { x: e.clientX, y: e.clientY });
+      return;
+    }
     const clicked = drag && !drag.moved;
     drag = null;
     if (clicked) pick(e);
@@ -156,17 +259,29 @@
         {ads ? "不看广告页" : `显示广告页（${adCount}）`}
       </button>
     {/if}
-    <span class="hint">点文章可跳转</span>
+    <button
+      class="quiet"
+      aria-pressed={picking}
+      title="框选取字（X）"
+      onclick={togglePicking}
+    >
+      {picking ? "取消框选" : "框选取字"}
+    </button>
+    <span class="hint">{picking ? "拖出一个框，取框里的文字（Esc 取消）" : "点文章可跳转"}</span>
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_static_element_interactions -->
   <div
     class="scroller"
+    class:picking
     tabindex="0"
     bind:this={scroller}
     onpointerdown={down}
     onpointermove={move}
     onpointerup={up}
-    onpointercancel={() => (drag = null)}
+    onpointercancel={() => {
+      drag = null;
+      band = null;
+    }}
   >
     {#if page}
       {#key page.label}
@@ -195,11 +310,40 @@
               ></div>
             {/each}
           {/if}
+          {#if bandStyle}
+            <div
+              class="band"
+              style:left="{bandStyle.left}px"
+              style:top="{bandStyle.top}px"
+              style:width="{bandStyle.width}px"
+              style:height="{bandStyle.height}px"
+            ></div>
+          {/if}
         </div>
       {/key}
     {/if}
   </div>
+  {#if grabbed}
+    <div class="overlay" role="dialog" aria-label="框选取字" use:focusFirst>
+      <div class="box">
+        {#if grabbed.text !== null}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+          <div class="grabbed" tabindex="0">{grabbed.text}</div>
+        {:else}
+          <p class="notice">{grabbed.notice ?? "正在取字…"}</p>
+        {/if}
+        <div class="buttons">
+          <button class="primary" disabled={!grabbed.text} onclick={() => void copyGrab()}>
+            {grabbed.copied ? "已复制" : "复制"}
+          </button>
+          <button onclick={closeGrab}>关闭</button>
+        </div>
+      </div>
+    </div>
+  {/if}
 </div>
+
+<svelte:window {onkeydown} />
 
 <style>
   .viewer {
@@ -231,6 +375,52 @@
     display: block;
     width: 100%;
     user-select: none;
+  }
+  .quiet {
+    opacity: 0.75;
+  }
+  .scroller.picking .sheet {
+    cursor: crosshair;
+  }
+  .band {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px dashed var(--accent);
+    background: rgb(11 87 164 / 0.15);
+    pointer-events: none;
+  }
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    display: flex;
+    background: rgb(0 0 0 / 0.4);
+  }
+  .box {
+    margin: auto;
+    width: min(34em, 92vw);
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 20px;
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid var(--line);
+  }
+  .grabbed {
+    overflow: auto;
+    white-space: pre-wrap;
+    line-height: 1.5;
+    user-select: text;
+  }
+  .notice {
+    margin: 0;
+  }
+  .buttons {
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
   }
   .mark {
     position: absolute;

@@ -142,3 +142,9 @@ export interface ImportOutcome {
   issue_id: number | null;
   message: string | null;
 }
+
+/** 框选取字的结果。`kind` 不是 "text" 时 `text` 为空或是乱码，界面只显示提示。 */
+export interface RegionText {
+  text: string;
+  kind: "text" | "empty" | "garbled";
+}

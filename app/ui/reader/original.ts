@@ -76,3 +76,35 @@ export function box(rect: Rect, width: number, height: number) {
 /** 缩放后让指针下的那一点不动。`at` 是指针相对可视区左上角的位置。 */
 export const scrollAfterZoom = (scroll: number, at: number, ratio: number) =>
   (scroll + at) * ratio - at;
+
+/** 框选取字：拖动小于这个距离（pt）当作手滑，不取字。 */
+export const MIN_SELECTION_PT = 6;
+
+/**
+ * 把页面图上拖出的框换算成页面坐标（pt）。`sheet` 是图片在屏幕上的位置和大小，
+ * `width` `height` 是图片的像素尺寸；框会被裁到图片内。太小返回 null。
+ */
+export function selectionRect(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  sheet: { left: number; top: number; width: number; height: number },
+  width: number,
+  height: number,
+): Rect | null {
+  const toPt = width / sheet.width / PX_PER_PT;
+  const maxX = width / PX_PER_PT;
+  const maxY = height / PX_PER_PT;
+  const clamp = (v: number, max: number) => Math.min(max, Math.max(0, v));
+  const x0 = clamp((Math.min(from.x, to.x) - sheet.left) * toPt, maxX);
+  const x1 = clamp((Math.max(from.x, to.x) - sheet.left) * toPt, maxX);
+  const y0 = clamp((Math.min(from.y, to.y) - sheet.top) * toPt, maxY);
+  const y1 = clamp((Math.max(from.y, to.y) - sheet.top) * toPt, maxY);
+  if (x1 - x0 < MIN_SELECTION_PT || y1 - y0 < MIN_SELECTION_PT) return null;
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+/** 取不到文字时弹窗里说的话；取到了返回 null。 */
+export function regionNotice(kind: "text" | "empty" | "garbled"): string | null {
+  // 第二阶段接上 OCR 后，这里改成「正在识别图片里的文字」或 OCR 的结果
+  return kind === "text" ? null : "这个区域没有可取的文字，可能是图片";
+}

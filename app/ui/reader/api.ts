@@ -12,6 +12,7 @@ import type {
   ImportProgress,
   IssueView,
   LastRead,
+  RegionText,
   TocView,
 } from "./types.ts";
 
@@ -30,6 +31,11 @@ export const getToc = (issueId: number) => call<TocView>("get_toc", { issueId })
 export const getArticle = (articleId: number) => call<ArticleView>("get_article", { articleId });
 export const pageRegions = (issueId: number) =>
   call<ArticleRegions[]>("page_regions", { issueId });
+export const extractRegionText = (
+  issueId: number,
+  pageIndex: number,
+  rect: { x: number; y: number; width: number; height: number },
+) => call<RegionText>("extract_region_text", { issueId, pageIndex, rect });
 export const listBookmarks = () => call<BookmarkView[]>("list_bookmarks");
 export const addBookmark = (articleId: number, pid: string, name: string) =>
   call<number>("add_bookmark", { articleId, pid, name });

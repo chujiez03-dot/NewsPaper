@@ -7,6 +7,7 @@ mod export_auto;
 mod import;
 mod learn;
 mod overview;
+mod region;
 
 use duibao_learn::{AiClient, Dictionary, NoAi};
 use duibao_library::Library;
@@ -124,6 +125,7 @@ pub fn run() {
             commands::get_toc,
             commands::get_article,
             commands::page_regions,
+            region::extract_region_text,
             commands::list_bookmarks,
             commands::get_issue_settings,
             commands::set_issue_setting,
