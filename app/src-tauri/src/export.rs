@@ -63,7 +63,7 @@ pub(crate) fn saved_folder(lib: &duibao_library::Library) -> CmdResult<Option<Pa
 fn status_of(folder: Option<PathBuf>, callout: bool) -> ExportStatus {
     let (ready, hint) = match &folder {
         None => (false, Some("请先在设置里选择导出文件夹".to_string())),
-        Some(p) if !p.is_dir() => (false, Some("导出文件夹找不到了，请重新选择".to_string())),
+        Some(p) if !p.is_dir() => (false, Some("导出文件夹不存在，请重新选择".to_string())),
         Some(_) => (true, None),
     };
     ExportStatus {

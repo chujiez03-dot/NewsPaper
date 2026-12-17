@@ -66,7 +66,7 @@ pub(crate) fn import_one(
     progress: &mut dyn FnMut(Step),
 ) -> ImportOutcome {
     let result = catch_unwind(AssertUnwindSafe(|| run(library, pdfium_dirs, pdf, progress)))
-        .unwrap_or_else(|_| Err("这份 PDF 处理时出错，没有导入".into()));
+        .unwrap_or_else(|_| Err("这份 PDF 处理失败，未导入".into()));
     let (status, issue_id, message) = match result {
         Ok((status, id)) => (status, Some(id), None),
         Err(message) => (Status::Failed, None, Some(message)),

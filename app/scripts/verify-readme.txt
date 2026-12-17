@@ -23,6 +23,8 @@
 
   powershell -ExecutionPolicy Bypass -File .\verify-install.ps1
 
+**不要关闭 PowerShell 窗口，等脚本自己结束**（中途关掉，result.txt 会写不完整）。
+
 期望看到：
   - 窗口里一行一行打印「安装目录」「有 / 缺」「启动到出现窗口」等。
   - 过一会儿，读报的窗口自动打开。

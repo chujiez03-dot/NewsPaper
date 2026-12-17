@@ -367,7 +367,7 @@
     try {
       return await work;
     } catch (e) {
-      messages = [`出错了：${e}`];
+      messages = [`操作失败：${e}`];
     }
   }
 

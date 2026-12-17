@@ -12,6 +12,10 @@ export type SidebarRow =
   | { id: string; type: "group"; name: string; count: number; open: boolean }
   | { id: string; type: "article"; article: ArticleEntry };
 
+/** 没有版面名的分组显示的文字 */
+export const NO_SECTION = "未分版";
+export const groupLabel = (name: string): string => name.trim() || NO_SECTION;
+
 /** 按栏目分组，保持目录顺序；收起的栏目只有标题行。 */
 export function sidebarRows(sections: TocSection[], closed: ReadonlySet<string>): SidebarRow[] {
   return sections.flatMap(({ name, articles }): SidebarRow[] => {

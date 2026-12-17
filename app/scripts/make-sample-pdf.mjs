@@ -12,13 +12,16 @@ const wrap = (text, max) => { const out = []; let line = ""; for (const w of tex
 const esc = (s) => s.replace(/[()\\]/g, "");
 function article(x0, top, cols, headline, byline, paras, bottom = 1380) {
   const items = [];
-  items.push({ x: x0, top, size: 26, bold: true, text: headline });
-  items.push({ x: x0, top: top + 34, size: 8.4, text: byline });
-  let col = 0, y = top + 60;
+  // 标题按栏宽折行（大字一行放不下两栏宽时，真实报纸也是折成几行）
+  const head = wrap(headline, 17);
+  head.forEach((t, i) => items.push({ x: x0, top: top + (+process.env.STEP || 26) * i, size: 26, bold: true, text: t }));
+  const below = top + (+process.env.STEP || 26) * (head.length - 1);
+  items.push({ x: x0, top: below + 34, size: 8.4, text: byline });
+  let col = 0, y = below + 60;
   for (const p of paras) {
     const lines = wrap(p, 25);
     lines.forEach((l, i) => {
-      if (y > bottom) { col++; y = top + 60; }
+      if (y > bottom) { col++; y = below + 60; }
       if (col >= cols) return;
       items.push({ x: x0 + col * (COLW + GAP) + (i === 0 ? 8 : 0), top: y, size: 8.4, text: l });
       y += 9.7;
@@ -30,7 +33,7 @@ function article(x0, top, cols, headline, byline, paras, bottom = 1380) {
 const two = (top, bottom, h, by) => article(LEFT, top, 2, h, by, Array.from({ length: 12 }, () => para(4)), bottom);
 const p1 = [
   { x: 250, top: 50, size: 40, bold: true, text: "THE HARBOR LEDGER" },
-  { x: 300, top: 68, size: 8.4, text: "Wednesday, November 13, 2030" },
+  { x: 300, top: 68, size: 8.4, text: process.env.MAST || "Thursday, November 14, 2030" },
   ...two(120, 700, "Harbor Town Tries a Car-Free Weekend", "By Imaginary Reporter"),
   ...two(820, 1400, "Lantern Festival Moves To The Quay", "By Fictional Writer"),
   { x: 30, top: 1480, size: 8, text: "A1" },

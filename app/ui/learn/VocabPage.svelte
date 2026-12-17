@@ -32,7 +32,7 @@
     try {
       return await work;
     } catch (e) {
-      message = `出错了：${e}`;
+      message = `操作失败：${e}`;
     }
   }
 

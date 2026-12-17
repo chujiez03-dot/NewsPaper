@@ -29,7 +29,7 @@ Windows 10 或 11（64 位）；按 4 GB 内存、双核、无独立显卡设计
 ## 发布流程（给维护者）
 
 - 版本号：`app/src-tauri/tauri.conf.json` 里的 `version` 是本机构建用的默认值；发布时以标签为准（`v1.2.3` → 1.2.3）。
-- **只有推送 `v*` 标签才会触发发布**（`.github/workflows/release.yml`，没有分支触发和手动触发）。流程：`npm ci` → 检查 → 前端测试 → 构建前端 → 下载运行资源 → `cargo test --workspace` → 构建安装包（超过 500 MB 即失败）→ `gh release create` 上传安装包和 `SHA256SUMS.txt`。
+- **只有推送 `v*` 标签才会触发发布**（`.github/workflows/release.yml`，没有分支触发和手动触发）。流程：`npm ci` → 检查 → 前端测试 → 构建前端 → 下载运行资源 → `cargo test --workspace` → 构建安装包（超过 500 MB 即失败）→ `gh release create --draft` 上传安装包和 `SHA256SUMS.txt`。**创建的是草稿 Release**：只在前面所有步骤都通过后才创建，需要到 GitHub 的 Releases 页面检查后手动点「Publish release」才会公开。工作流权限为 `contents: write`，使用自带的 `GITHUB_TOKEN`。
 - 运行资源（`pdfium.dll`、`ecdict.db`、pdfium 的第三方许可证）不在仓库里，由 `app/scripts/fetch-resources.ps1` 下载并校验 SHA-256。
 - 本机构建（不推送、不发布）：
 

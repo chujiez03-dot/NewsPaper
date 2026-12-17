@@ -3,7 +3,7 @@
   import Icon from "../icons/Icon.svelte";
   import { onMount, untrack } from "svelte";
   import type { SvelteSet } from "svelte/reactivity";
-  import { sidebarRows, stepRow, type SidebarRow } from "./sidebar.ts";
+  import { groupLabel, sidebarRows, stepRow, type SidebarRow } from "./sidebar.ts";
   import type { ArticleEntry, LastRead, TocView } from "./types.ts";
   import VirtualList, { type ListMemory } from "./VirtualList.svelte";
 
@@ -108,7 +108,7 @@
             onclick={() => toggle(r.name)}
           >
             <Icon name={r.open ? "down" : "right"} />
-            <span class="title">{r.name}</span>
+            <span class="title" lang={r.name.trim() ? undefined : "zh-Hans"}>{groupLabel(r.name)}</span>
             <span class="page">{r.count}</span>
           </button>
         {:else}

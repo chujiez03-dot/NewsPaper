@@ -30,7 +30,7 @@
   onMount(() => {
     api.splitText(text).then(
       (s) => (sentences = s),
-      (e) => (error = `出错了：${e}`),
+      (e) => (error = `操作失败：${e}`),
     );
   });
 </script>

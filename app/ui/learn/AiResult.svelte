@@ -34,7 +34,7 @@
     try {
       outcome = await send(id, articleId, text);
     } catch (e) {
-      outcome = { status: "failed", message: `出错了：${e}` };
+      outcome = { status: "failed", message: `操作失败：${e}` };
     }
     running = null;
   }

@@ -18,7 +18,7 @@
     try {
       return await work;
     } catch (e) {
-      error = `出错了：${e}`;
+      error = `操作失败：${e}`;
     }
   }
 

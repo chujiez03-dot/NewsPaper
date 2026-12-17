@@ -196,7 +196,7 @@
       await work;
       return true;
     } catch (e) {
-      error = `标注出错了：${e}`;
+      error = `标注失败：${e}`;
       return false;
     }
   }

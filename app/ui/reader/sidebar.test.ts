@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULTS, fromStored, KEYS } from "./settings.ts";
-import { sidebarRows, sidebarShown, splitTight, stepRow } from "./sidebar.ts";
+import { groupLabel, NO_SECTION, sidebarRows, sidebarShown, splitTight, stepRow } from "./sidebar.ts";
 import type { ArticleEntry, TocSection } from "./types.ts";
 
 const section = (name: string, ...ids: number[]): TocSection => ({
@@ -44,4 +44,10 @@ test("收起状态的读取", () => {
   assert.equal(DEFAULTS.tocOpen, null);
   assert.equal(fromStored({}).tocOpen, null);
   assert.equal(fromStored({ [KEYS.tocOpen]: false }).tocOpen, false);
+});
+
+test("没有版面名的分组显示为「未分版」", () => {
+  assert.equal(groupLabel(""), NO_SECTION);
+  assert.equal(groupLabel("  "), NO_SECTION);
+  assert.equal(groupLabel("World"), "World");
 });
