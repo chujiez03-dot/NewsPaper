@@ -14,6 +14,9 @@ use std::path::{Path, PathBuf};
 pub(crate) type Rename<'a> = dyn Fn(&Path, &Path) -> std::io::Result<()> + 'a;
 
 pub(crate) const STAGING_DIR: &str = ".导入中";
+/// 每个导入会话的文件夹里都有这个文件，会话进行期间被独占打开；打开资料库时靠它
+/// 区分「还在进行」和「已经结束」。
+pub(crate) const SESSION_FILE: &str = ".会话";
 pub(crate) const TRASH_DIR: &str = "回收站";
 
 /// `stage` 的结果。
@@ -33,6 +36,8 @@ pub struct Staging {
     dir: PathBuf,
     hash: String,
     committed: bool,
+    /// 会话标记文件的独占句柄；提交或丢弃前先放掉
+    lock: Option<File>,
 }
 
 impl Staging {
@@ -49,8 +54,39 @@ impl Staging {
 
 impl Drop for Staging {
     fn drop(&mut self) {
+        self.lock = None;
         if !self.committed {
             let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+}
+
+/// 创建会话标记并独占打开（Windows 上别人删不掉它）。
+fn open_session(dir: &Path) -> Result<File> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 0);
+    Ok(options.open(dir.join(SESSION_FILE))?)
+}
+
+/// 清理上次留下的、已经结束的导入会话；还在进行的和来历不明的文件夹不动。
+pub(crate) fn clean_staging(root: &Path) {
+    let Ok(entries) = fs::read_dir(root.join(STAGING_DIR)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        let marker = dir.join(SESSION_FILE);
+        if !marker.exists() {
+            eprintln!("导入暂存区里有来历不明的文件夹，已保留：{}", dir.display());
+            continue;
+        }
+        // 还在进行的会话占着标记文件，删不掉
+        if fs::remove_file(&marker).is_ok() {
+            if let Err(e) = fs::remove_dir_all(&dir) {
+                eprintln!("清理导入暂存失败：{}（{e}）", dir.display());
+            }
         }
     }
 }
@@ -243,7 +279,9 @@ impl Library {
             dir,
             hash: String::new(),
             committed: false,
+            lock: None,
         };
+        staging.lock = Some(open_session(&staging.dir)?);
         staging.hash = copy_and_hash(pdf, &staging.pdf())?;
         Ok(match issue_by_hash(&self.conn, &staging.hash)? {
             Some(issue_id) => Stage::Duplicate { issue_id },
@@ -285,6 +323,9 @@ impl Library {
                 date: manifest.date.clone(),
             });
         }
+        // 会话标记不进入期文件夹
+        staging.lock = None;
+        let _ = fs::remove_file(staging.dir.join(SESSION_FILE));
         let (target, folder) = paths::issue_folder(&self.root, &manifest.date, &manifest.paper)?;
 
         let names = html_names(articles);

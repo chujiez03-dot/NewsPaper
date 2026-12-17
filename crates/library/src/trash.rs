@@ -96,7 +96,7 @@ pub(crate) fn clear_readonly(dir: &Path) {
 
 /// 清除 `root/回收站/` 里放满 [`TRASH_KEEP_DAYS`] 天的文件夹，返回清除了几个。
 ///
-/// 没有时间记录的（别的版本或手工放进去的）从这次起开始计时，不会当场删除。
+/// 没有时间记录的（别的版本或手工放进去的）一律保留不动，只在日志里报告。
 /// 单个文件夹删不掉（被占用等）就跳过，下次启动再试。
 pub fn purge_trash(root: &Path, now: OffsetDateTime) -> Result<usize> {
     let trash = root.join(TRASH_DIR);
@@ -115,8 +115,9 @@ pub fn purge_trash(root: &Path, now: OffsetDateTime) -> Result<usize> {
         if path.join(PENDING_FILE).exists() {
             continue;
         }
+        // 没有我们自己的时间记录的是来历不明的目录（手工放入等），保留不动
         let Some(since) = read_stamp(&path) else {
-            write_stamp(&path, now);
+            eprintln!("回收站里有没有时间记录的文件夹，已保留：{}", path.display());
             continue;
         };
         if now.unix_timestamp() - since < limit {

@@ -101,7 +101,7 @@ impl Library {
         }
         trash::recover_pending(root, &conn);
         // 上次导入中途退出留下的临时文件
-        let _ = fs::remove_dir_all(root.join(import::STAGING_DIR));
+        import::clean_staging(root);
         Ok(Library {
             root: root.to_path_buf(),
             conn,
