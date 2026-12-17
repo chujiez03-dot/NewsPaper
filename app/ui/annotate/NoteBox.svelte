@@ -197,7 +197,7 @@
     color: var(--fg);
     background: var(--bg);
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
   }
   dialog[open] {
     display: flex;
@@ -235,7 +235,7 @@
     color: var(--fg);
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius);
     overflow: auto;
     overflow-wrap: anywhere;
     resize: none;
@@ -263,7 +263,7 @@
     color: var(--fg);
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius);
   }
   button[aria-pressed="true"] {
     border: 2px solid var(--accent);

@@ -164,12 +164,12 @@
     box-sizing: border-box;
     width: min(560px, calc(100vw - 32px));
     max-height: calc(100vh - 32px);
-    padding: 12px 16px;
+    padding: 16px 24px 20px;
     overflow: auto;
     color: var(--fg);
     background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 12px;
+    border: 1px solid var(--muted);
+    border-radius: var(--radius-lg);
   }
   dialog::backdrop {
     background: var(--scrim);
@@ -190,8 +190,14 @@
     font-size: 1em;
   }
   h3 {
+    margin-top: 16px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--line);
+    font-family: var(--font-ui);
+    font-size: 0.8em;
+    font-weight: 600;
+    letter-spacing: 0.08em;
     color: var(--muted);
-    margin-top: 12px;
   }
   .folder {
     margin: 4px 0;

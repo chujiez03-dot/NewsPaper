@@ -50,7 +50,7 @@
     padding: 6px 10px;
     background: var(--panel);
     border: 2px solid var(--accent);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     user-select: none;
   }
   button[aria-pressed="true"] {

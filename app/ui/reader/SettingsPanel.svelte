@@ -156,16 +156,21 @@
   .panel {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 14px 12px;
+    gap: 16px;
+    padding: 16px 16px 20px;
     background: var(--bg);
-    border-bottom: 2px solid var(--line);
+    border-bottom: 1px solid var(--line);
     max-height: 60vh;
     overflow-y: auto;
   }
   h2 {
     margin: 6px 0 0;
-    font-size: 1em;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--line);
+    font-family: var(--font-ui);
+    font-size: 0.8em;
+    font-weight: 600;
+    letter-spacing: 0.08em;
     color: var(--muted);
   }
   input {

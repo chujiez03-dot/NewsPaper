@@ -206,6 +206,10 @@
   h2 {
     margin: 0;
   }
+  h1 {
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
   .bar {
     display: flex;
     flex-wrap: wrap;
@@ -227,7 +231,7 @@
   li {
     padding: 10px 12px;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius);
   }
   .top {
     display: flex;
@@ -272,7 +276,7 @@
     padding: 8px 14px;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius);
     white-space: nowrap;
   }
 </style>

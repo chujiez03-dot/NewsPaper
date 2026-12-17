@@ -94,7 +94,7 @@
   .front {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
     min-height: 0;
     padding: 8px 16px;
   }
@@ -105,6 +105,7 @@
   h1 {
     margin: 0;
     font-size: 1.2em;
+    line-height: 1.3;
   }
   .actions {
     display: flex;

@@ -685,7 +685,7 @@
     padding: 8px 12px;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     border-color: var(--muted);
   }
 </style>

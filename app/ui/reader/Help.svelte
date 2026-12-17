@@ -45,7 +45,8 @@
   }
   .box {
     margin: auto;
-    padding: 16px 24px;
+    max-width: 40em;
+    padding: 24px;
   }
   dl {
     display: grid;
@@ -53,7 +54,7 @@
     gap: 14px 24px;
   }
   dt {
-    font-weight: bold;
+    font-weight: 600;
   }
   dd {
     margin: 0;

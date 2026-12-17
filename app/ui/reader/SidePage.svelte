@@ -75,7 +75,7 @@
     flex: none;
     overflow-y: auto;
     padding: 0;
-    border-width: 0 0 0 2px;
+    border-width: 0 0 0 1px;
     border-radius: 0;
     cursor: zoom-in;
   }

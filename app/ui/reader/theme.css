@@ -80,6 +80,31 @@ body {
 a {
   color: var(--accent);
 }
+h1,
+h2,
+h3 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+}
+input:not([type="checkbox"], [type="radio"], [type="range"]),
+textarea {
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+}
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"],
+progress {
+  accent-color: var(--accent);
+}
+/* 分隔线 */
+hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
 button,
 select {
   min-width: var(--target);

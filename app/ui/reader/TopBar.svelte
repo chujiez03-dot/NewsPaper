@@ -100,7 +100,14 @@
     gap: 10px;
     padding: 8px 12px;
     border-bottom: 1px solid var(--line);
+    background: var(--bg);
     transition: opacity 0.4s;
+  }
+  header :global(button) {
+    background: none;
+  }
+  header :global(button:hover:not(:disabled)) {
+    background: var(--panel);
   }
   /* 只变透明、不挪版面；键盘焦点在顶栏上时保持可见 */
   header.faded:not(:focus-within) {

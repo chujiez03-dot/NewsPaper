@@ -323,6 +323,8 @@
   }
   h1 {
     margin: 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
     font-size: 1.5em;
   }
   .bar {
@@ -338,7 +340,7 @@
     padding: 8px;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius);
   }
   input {
     min-height: 44px;
@@ -360,7 +362,7 @@
     padding: 8px 14px;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius);
     white-space: nowrap;
   }
 </style>

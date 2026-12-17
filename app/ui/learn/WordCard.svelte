@@ -139,7 +139,7 @@
     padding: 10px 14px;
     background: var(--bg);
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     border-color: var(--muted);
     font-size: 1.05em;
   }
@@ -172,7 +172,7 @@
   .tag {
     padding: 0 8px;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius);
   }
   .hint {
     color: var(--warn);

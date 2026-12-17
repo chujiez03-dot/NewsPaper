@@ -62,7 +62,7 @@
     padding: 8px;
     background: var(--bg);
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     border-color: var(--muted);
     text-align: right;
   }

@@ -47,7 +47,7 @@
     padding: 10px 14px;
     background: var(--bg);
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     border-color: var(--muted);
     font-size: 1.05em;
   }
@@ -62,7 +62,7 @@
     margin: 8px 0;
     padding: 6px 10px;
     background: var(--panel);
-    border-radius: 6px;
+    border-radius: var(--radius);
     user-select: text;
   }
 </style>

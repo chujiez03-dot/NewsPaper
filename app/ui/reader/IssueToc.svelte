@@ -166,7 +166,13 @@
   .group {
     margin-top: 2px;
     border-bottom: 1px solid var(--line);
-    font-weight: bold;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .entry:hover {
+    background: var(--panel);
   }
   .title {
     flex: 1;
@@ -190,7 +196,7 @@
   .entry[aria-current] {
     border-left-color: var(--accent);
     background: var(--panel);
-    font-weight: bold;
+    font-weight: 600;
   }
   /* 虚拟列表会裁掉外侧的焦点框 */
   .group:focus-visible,

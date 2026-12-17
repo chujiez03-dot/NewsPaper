@@ -364,6 +364,7 @@
     align-items: center;
     gap: 10px;
     padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
   }
   .hint {
     color: var(--muted);
@@ -393,7 +394,7 @@
     position: absolute;
     box-sizing: border-box;
     border: 2px dashed var(--accent);
-    background: rgb(11 87 164 / 0.15);
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
     pointer-events: none;
   }
   .overlay {
@@ -410,10 +411,11 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    padding: 16px 20px;
+    padding: 20px 24px;
     background: var(--bg);
     color: var(--fg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--muted);
+    border-radius: var(--radius-lg);
   }
   .grabbed {
     overflow: auto;

@@ -166,6 +166,8 @@
     flex-wrap: wrap;
     gap: 12px;
     padding: 16px 0;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--line);
   }
   .latest {
     display: flex;
@@ -175,12 +177,15 @@
   }
   .big {
     flex: 0 1 230px;
-    padding: 6px;
+    padding: 8px;
+    background: var(--panel);
+    border-radius: var(--radius);
   }
   .cover {
     display: block;
     overflow: hidden;
     background: var(--line);
+    border: 1px solid var(--line);
   }
   .big .cover {
     /* 高缩放时封面不能把「继续阅读」挤出屏幕 */
@@ -202,16 +207,34 @@
   h1 {
     margin: 0;
     font-size: 1.8em;
+    line-height: 1.25;
   }
   h2 {
     margin: 0;
     padding: 6px 0;
-    font-size: 1em;
+    font-family: var(--font-ui);
+    font-size: 0.8em;
+    font-weight: 600;
+    letter-spacing: 0.08em;
     color: var(--muted);
   }
   progress {
     width: 100%;
     accent-color: var(--accent);
+  }
+  /* 年、月、期：去掉按钮的底色，用细线分隔，像目录页 */
+  .group,
+  .issue {
+    background: none;
+    border-color: transparent;
+    border-radius: 0;
+    border-bottom-color: var(--line);
+  }
+  .group:hover:not(:disabled),
+  .issue:hover:not(:disabled) {
+    background: var(--panel);
+    border-color: transparent;
+    border-bottom-color: var(--line);
   }
   .group {
     width: 100%;
@@ -219,8 +242,9 @@
     text-align: left;
   }
   .year {
+    font-family: var(--font-serif);
     font-size: 1.2em;
-    font-weight: bold;
+    font-weight: 600;
   }
   .month {
     padding-left: 32px;
