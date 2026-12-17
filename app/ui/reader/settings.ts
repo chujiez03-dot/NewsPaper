@@ -1,5 +1,7 @@
 // 阅读器设置：默认值、范围、读写键名。
 
+import type { OpenGroups } from "./shelf.ts";
+
 export const THEMES = [
   { id: "light", name: "浅色" },
   { id: "sepia", name: "护眼" },
@@ -65,6 +67,8 @@ export interface Settings {
   split: boolean;
   /** 阅读时左侧目录是否展开；null = 按窗口宽度 */
   tocOpen: boolean | null;
+  /** 书架上手动展开或收起过的年和月 */
+  shelfOpen: OpenGroups;
 }
 
 /** 可以只给某一期改的项。 */
@@ -92,6 +96,7 @@ export const KEYS: Record<keyof Settings, string> = {
   paged: "reader.paged",
   split: "reader.split",
   tocOpen: "reader.toc_open",
+  shelfOpen: "shelf.open",
 };
 
 export const DEFAULTS: Settings = {
@@ -116,6 +121,7 @@ export const DEFAULTS: Settings = {
   paged: false,
   split: false,
   tocOpen: null,
+  shelfOpen: {},
 };
 
 function clamp(value: number, range: { min: number; max: number }): number {
@@ -164,8 +170,14 @@ export function fromStored(stored: Record<string, unknown>): Settings {
     split: stored[KEYS.split] === true,
     tocOpen:
       typeof stored[KEYS.tocOpen] === "boolean" ? (stored[KEYS.tocOpen] as boolean) : null,
+    shelfOpen: openGroups(stored[KEYS.shelfOpen]),
   };
 }
+
+const openGroups = (value: unknown): OpenGroups =>
+  value && typeof value === "object"
+    ? Object.fromEntries(Object.entries(value).filter(([, open]) => typeof open === "boolean"))
+    : {};
 
 const number = (value: unknown, limit: (n: number) => number, fallback: number) =>
   typeof value === "number" ? limit(value) : fallback;

@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 type CmdResult<T> = Result<T, String>;
 
 /// 阅读器的全部设置项。
-const SETTING_KEYS: [&str; 21] = [
+const SETTING_KEYS: [&str; 22] = [
     "ui.zoom",
     "ui.theme",
     "ui.day_theme",
@@ -35,6 +35,7 @@ const SETTING_KEYS: [&str; 21] = [
     "reader.paged",
     "reader.split",
     "reader.toc_open",
+    "shelf.open",
 ];
 
 /// 可以单独给某一期改的项（排版和图片）。

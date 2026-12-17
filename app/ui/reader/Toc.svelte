@@ -41,13 +41,13 @@
   {#snippet row(r)}
     <div class="column">
       {#if r.type === "head"}
+        {#if resume}
+          <button class="primary resume" onclick={() => openArticle(resume.issue_id, resume.article_id)}>
+            继续上次读到的文章：<span lang="en">{resume.title}</span>
+          </button>
+        {/if}
         <h1>{view.toc.issue.date} · {view.toc.issue.paper}</h1>
         <div class="actions">
-          {#if resume}
-            <button class="primary" onclick={() => openArticle(resume.issue_id, resume.article_id)}>
-              继续阅读：{resume.title}
-            </button>
-          {/if}
           <button onclick={() => openPages(null, false)}>看原版</button>
           {#if ads.length}
             <button onclick={() => openPages(ads[0].label, true)}>显示广告页（{ads.length}）</button>
@@ -88,6 +88,11 @@
     margin: 0 auto;
     padding: 0 16px;
     overflow-wrap: anywhere;
+  }
+  .resume {
+    width: 100%;
+    margin-top: 16px;
+    text-align: left;
   }
   .actions {
     display: flex;

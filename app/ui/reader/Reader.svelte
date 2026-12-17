@@ -595,6 +595,9 @@
         {issues}
         {resume}
         memory={shelfMemory}
+        open={settings.shelfOpen}
+        setOpen={(shelfOpen) => change({ ...effective, shelfOpen })}
+        lastRead={api.lastRead}
         openIssue={openToc}
         {openArticle}
         importFiles={importFromDialog}

@@ -23,6 +23,7 @@
 | 三（第一批） | 排版设置（可单期）、图片显示、主题自动切换、顶栏淡出、专注模式、F1、低内存关动画 | 完成 |
 | 三（第二批） | 分页模式、左右分屏 | 完成 |
 | 增补 | 阅读时左侧本期目录侧栏 | 完成 |
+| 增补 | 书架改版：最新一期大卡片，按年月日分组 | 完成 |
 
 ## 文件
 | 文件 | 内容 |
@@ -31,6 +32,7 @@
 | `Shelf` `Toc` `ArticleView` `OriginalView` `TopBar` `.svelte` | 各视图 |
 | `ImageZoom` `Bookmarks` `.svelte` | 插图全屏查看、书签页 |
 | `SettingsPanel` `Help` `.svelte` | 设置面板、快捷键说明 |
+| `shelf.ts` | 书架分组和默认展开规则，有测试 |
 | `paged.ts` | 分页的页号、当前段落、进度，有测试 |
 | `SidePage.svelte` | 分屏时右侧的原版页 |
 | `TocSidebar.svelte` + `sidebar.ts` | 阅读时左侧的本期目录；分组和显隐规则有测试 |
@@ -46,7 +48,7 @@
 ## 命令
 | 命令 | 用途 |
 |---|---|
-| `get_settings` `set_setting` | `ui.zoom` `ui.theme` `ui.day_theme` `reader.font_size` `reader.last_read_marker` `reader.copy_source` `reader.copy_always` `reader.line_height` `reader.para_gap` `reader.margin` `reader.font` `reader.images` `ui.theme_mode` `ui.night_theme` `ui.night_from` `ui.night_to` `ui.animations` `ui.auto_hide_bar` `reader.paged` `reader.split` `reader.toc_open` |
+| `get_settings` `set_setting` | `ui.zoom` `ui.theme` `ui.day_theme` `reader.font_size` `reader.last_read_marker` `reader.copy_source` `reader.copy_always` `reader.line_height` `reader.para_gap` `reader.margin` `reader.font` `reader.images` `ui.theme_mode` `ui.night_theme` `ui.night_from` `ui.night_to` `ui.animations` `ui.auto_hide_bar` `reader.paged` `reader.split` `reader.toc_open` `shelf.open` |
 | `list_issues` `get_toc` `get_article` | 书架、目录、文章和进度 |
 | `list_bookmarks` `add_bookmark` `delete_bookmark` `restore_bookmark` | 书签 |
 | `get_issue_settings` `set_issue_setting` | 单期排版设置（字号、行距、段距、页边距、字体、图片） |
@@ -89,6 +91,14 @@ cargo test -q -p duibao --release
 - 只在文章页显示，专注模式下隐藏。按版面字母分组，当前篇高亮并滚进视野，已读变淡，底部是广告页入口。
 - 没手动收起或展开过时，内容区不小于 1100 px 才展开；手动选择记在 `reader.toc_open`。
 - 开着分屏且「目录 + 900 px」放不下时目录让位；Ctrl+B 临时打开（右侧原版页暂时收起），不记住。
+
+## 书架
+
+- 日期最近的一期放最上面；「继续阅读」回到这一期上次读的文章，没读过时是「开始阅读」（进目录）。
+- 其余按年、月、日分组，年和月可收起。没手动动过的组只展开最近一个月；手动选择记在 `shelf.open`。
+- 周末版只有一个主日期（周六），按它归组。
+- 收起的组不生成行；「读到哪里」只对渲染到的期调 `last_read`。
+- 上次读的不是最新一期时，顶部另有「继续阅读：标题」。
 
 ## 分页和分屏
 

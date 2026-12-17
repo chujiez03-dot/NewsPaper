@@ -24,7 +24,8 @@ const SECTIONS = ["Local News", "Science Corner", "Weekend"];
 const settings: Record<string, unknown> = {};
 const issueValues = new Map<number, Record<string, unknown>>();
 const progress = new Map<number, { pid: string | null; fraction: number; finished: boolean }>();
-let latest: number | null = null;
+/** 读过的文章，最近的在前 */
+const recent: number[] = [];
 let bookmarks: (BookmarkView & { deleted?: boolean })[] = [];
 
 function image(label: string, width: number, height: number): string {
@@ -37,17 +38,30 @@ export function fileSrc(path: string): string {
   return image("示意图", 900, 560);
 }
 
-const issues: IssueView[] = Array.from({ length: 300 }, (_, i) => ({
-  id: i + 1,
-  paper: "示例日报",
-  date: new Date(Date.UTC(2030, 0, 1) - i * 86_400_000).toISOString().slice(0, 10),
-  weekend: false,
-  volume: null,
-  number: null,
-  article_count: 42,
-  finished_count: i % 5,
-  cover_path: "页面/封面.thumb.webp",
-}));
+// 从 2030-01-12 往前 400 天，周日不出报，周六是周末版
+const issues: IssueView[] = Array.from(
+  { length: 400 },
+  (_, i) => new Date(Date.UTC(2030, 0, 12) - i * 86_400_000),
+)
+  .filter((d) => d.getUTCDay() !== 0)
+  .map((d, i) => ({
+    id: i + 1,
+    paper: "示例日报",
+    date: d.toISOString().slice(0, 10),
+    weekend: d.getUTCDay() === 6,
+    volume: "III",
+    number: String(400 - i),
+    article_count: 42,
+    finished_count: i % 4 === 1 ? 2 : 0,
+    cover_path: "页面/封面.thumb.webp",
+  }));
+
+// 有已读篇数的期补上对应的进度
+for (const issue of issues) {
+  for (let n = 0; n < issue.finished_count; n++) {
+    progress.set(issue.id * 1000 + n, { pid: null, fraction: 1, finished: true });
+  }
+}
 
 function entry(issueId: number, n: number): ArticleEntry {
   const id = issueId * 1000 + n;
@@ -212,15 +226,18 @@ export async function call(command: string, args: Record<string, unknown>): Prom
         finished: boolean;
       };
       progress.set(articleId, { pid, fraction, finished });
-      latest = articleId;
+      recent.unshift(articleId);
       return;
     }
     case "last_read": {
-      if (latest === null) return null;
-      const a = article(latest);
-      if (args.issueId != null && args.issueId !== a.record.issue_id) return null;
+      const inIssue = (id: number) =>
+        args.issueId == null || Math.floor(id / 1000) === args.issueId;
+      // 预置的已读文章算作更早读的
+      const id = recent.find(inIssue) ?? [...progress.keys()].find(inIssue);
+      if (id === undefined) return null;
+      const a = article(id);
       return {
-        article_id: latest,
+        article_id: id,
         issue_id: a.record.issue_id,
         title: a.record.article.title,
         date: a.record.article.issue_date,
