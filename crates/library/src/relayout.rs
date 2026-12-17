@@ -313,7 +313,13 @@ impl Library {
         for (a, path) in articles.iter().zip(&html_paths) {
             fs::write(self.root.join(path), html::render(a))?;
         }
-        for o in old.iter().filter(|o| !html_paths.contains(&o.html_path)) {
+        // Windows 上文件名不分大小写：按统一写法比较，仍被新版本引用的文件不删
+        let same_file = |p: &str| p.replace('\\', "/").to_lowercase();
+        let referenced: HashSet<String> = html_paths.iter().map(|p| same_file(p)).collect();
+        for o in old
+            .iter()
+            .filter(|o| !referenced.contains(&same_file(&o.html_path)))
+        {
             let _ = fs::remove_file(self.root.join(&o.html_path));
         }
         fs::write(dir.join("本期.json"), serde_json::to_vec_pretty(manifest)?)?;

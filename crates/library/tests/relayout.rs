@@ -218,3 +218,17 @@ fn a_result_missing_listed_articles_is_refused() {
     );
     untouched(&lib, issue, one);
 }
+
+#[cfg(windows)]
+#[test]
+fn changing_only_the_case_of_a_slug_keeps_the_new_html() {
+    let (dir, mut lib) = open();
+    let old = [article("A1-News", "News", &[FIRST])];
+    let issue = import(&dir, &mut lib, "pdf", DATE, &old);
+    let new = [article("A1-news", "News", &[FIRST])];
+    lib.relayout(issue, &manifest(DATE, &new), &new).unwrap();
+    let id = lib.find_article(DATE, "A1-news").unwrap().unwrap();
+    let html = lib.article_html(id).unwrap();
+    assert!(html.exists(), "新生成的 HTML 被当作旧文件删掉了");
+    assert!(fs::read_to_string(html).unwrap().contains("招聘放缓"));
+}
