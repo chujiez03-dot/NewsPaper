@@ -177,6 +177,38 @@ pub(crate) fn clear_readonly(dir: &Path) {
     }
 }
 
+/// 删除回收站里的一个文件夹，时间记录留到最后才删：中途失败（被占用等）时返回错误，
+/// 时间记录还在，下次清理能接着做。
+pub(crate) fn remove_keeping_stamp(dir: &Path) -> io::Result<()> {
+    clear_readonly(dir);
+    let mut first_error = None;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_name() == STAMP_FILE || entry.file_name() == STAMP_TMP {
+            continue;
+        }
+        let path = entry.path();
+        let result = if entry.file_type()?.is_dir() {
+            fs::remove_dir_all(&path)
+        } else {
+            fs::remove_file(&path)
+        };
+        if let Err(e) = result {
+            first_error.get_or_insert(e);
+        }
+    }
+    if let Some(e) = first_error {
+        return Err(e);
+    }
+    for name in [STAMP_TMP, STAMP_FILE] {
+        match fs::remove_file(dir.join(name)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    fs::remove_dir(dir)
+}
+
 /// 清除 `root/回收站/` 里放满 [`TRASH_KEEP_DAYS`] 天的文件夹，返回清除了几个。
 ///
 /// 没有时间记录的（别的版本或手工放进去的）一律保留不动，只在日志里报告。
@@ -215,9 +247,9 @@ pub fn purge_trash(root: &Path, now: OffsetDateTime) -> Result<usize> {
         {
             continue;
         }
-        clear_readonly(&path);
-        if fs::remove_dir_all(&path).is_ok() {
-            removed += 1;
+        match remove_keeping_stamp(&path) {
+            Ok(()) => removed += 1,
+            Err(e) => eprintln!("回收站：没能清理干净，下次再试 {}（{e}）", path.display()),
         }
     }
     Ok(removed)

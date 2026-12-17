@@ -4,7 +4,6 @@ use crate::import::TRASH_DIR;
 use crate::{Error, Library, Result};
 use rusqlite::OptionalExtension;
 use serde::Serialize;
-use std::fs;
 use std::path::{Path, PathBuf};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -40,8 +39,7 @@ pub enum Removal {
 
 /// 去掉只读属性后再删，文件夹没了返回 true。
 pub(crate) fn erase_folder(path: &Path) -> bool {
-    crate::trash::clear_readonly(path);
-    fs::remove_dir_all(path).is_ok()
+    crate::trash::remove_keeping_stamp(path).is_ok()
 }
 
 impl Library {

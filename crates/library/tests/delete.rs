@@ -173,3 +173,37 @@ fn unreadable_issue_folder_is_an_error_not_a_success() {
         assert!(lib.remove_issue(id, erase).is_ok());
     }
 }
+
+/// 05：递归删除被占用的文件打断后，时间记录必须还在，解除占用后能继续清理。
+#[cfg(windows)]
+#[test]
+fn an_interrupted_erase_keeps_its_stamp_so_the_purge_can_finish_it() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (_dir, mut lib, id) = setup();
+    let issue = lib.issue_dir(id).unwrap();
+    for name in ["a.bin", "b.bin", "页面/p.bin", "图片/q.bin"] {
+        let path = issue.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "x").unwrap();
+    }
+    let trashed = lib.trash_dir().join(issue.file_name().unwrap());
+
+    // 先移进回收站，再占住其中一个文件，不许别人删除
+    lib.remove_issue(id, false).unwrap();
+    let handle = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(trashed.join("原版.pdf"))
+        .unwrap();
+    // 期限到了，开始清理
+    let later =
+        time::OffsetDateTime::now_utc() + time::Duration::days(duibao_library::TRASH_KEEP_DAYS + 1);
+    assert_eq!(duibao_library::purge_trash(lib.root(), later).unwrap(), 0);
+    assert!(
+        trashed.join(".删除于").exists(),
+        "清理被占用的文件打断后，时间记录不能先被删掉"
+    );
+    drop(handle);
+    assert_eq!(duibao_library::purge_trash(lib.root(), later).unwrap(), 1);
+    assert!(!trashed.exists());
+}
