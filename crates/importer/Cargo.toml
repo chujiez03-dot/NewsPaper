@@ -3,7 +3,7 @@ name = "duibao-importer"
 version.workspace = true
 edition.workspace = true
 [dependencies]
-duibao-contracts = { version = "0.1.1", path = "../contracts" }
+duibao-contracts = { version = "0.1.2", path = "../contracts" }
 pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_latest", "thread_safe"] }
 thiserror = "2.0.21"
 webp = { version = "0.3", default-features = false }

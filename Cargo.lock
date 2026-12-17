@@ -827,7 +827,7 @@ dependencies = [
 
 [[package]]
 name = "duibao"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "duibao-contracts",
  "duibao-export",
@@ -848,11 +848,11 @@ dependencies = [
 
 [[package]]
 name = "duibao-ai"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "duibao-contracts"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rusqlite",
  "schemars 1.2.3",
@@ -862,7 +862,7 @@ dependencies = [
 
 [[package]]
 name = "duibao-export"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "duibao-contracts",
  "duibao-library",
@@ -873,7 +873,7 @@ dependencies = [
 
 [[package]]
 name = "duibao-importer"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "duibao-contracts",
  "pdfium-render",
@@ -884,7 +884,7 @@ dependencies = [
 
 [[package]]
 name = "duibao-layout"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "duibao-contracts",
  "duibao-importer",
@@ -893,7 +893,7 @@ dependencies = [
 
 [[package]]
 name = "duibao-learn"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "csv",
  "rusqlite",
@@ -906,7 +906,7 @@ dependencies = [
 
 [[package]]
 name = "duibao-library"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "duibao-contracts",
  "duibao-importer",
