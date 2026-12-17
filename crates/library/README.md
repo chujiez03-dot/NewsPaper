@@ -49,7 +49,7 @@ match lib.stage(pdf)? {                      // 复制 PDF 到临时目录并查
 
 ## 调用方要注意
 - `Library` 不能跨线程共享，src-tauri 里用 `Mutex` 包起来。导入耗时的是 importer 和 layout，只在 `stage`、`commit` 时加锁。
-- 同一资料库只开一个实例：`open` 会清掉 `.导入中/`。
+- 同一资料库只开一个实例：桌面应用靠 `tauri-plugin-single-instance` 保证；库本身不加锁，直接调用库的代码要自己保证。`open` 只清理已结束的导入会话，进行中的和来历不明的暂存文件夹不动。
 - `stage` 返回的 `Staging` 丢弃时会删掉临时目录。
 - `commit` 遇到同一报纸同一天的另一个文件返回 `Error::DateConflict`；要替换就调 `relayout` 或先 `delete_issue`。
 - `save_annotation` 按出处的报纸、日期、slug 关联期和文章；传入的 `permalink` 忽略，颜色只取 `id`。
