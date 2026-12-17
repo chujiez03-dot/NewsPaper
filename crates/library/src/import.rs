@@ -379,8 +379,14 @@ impl Library {
             [issue_id],
         )?;
         tx.execute("DELETE FROM issues WHERE id = ?1", [issue_id])?;
+        // 只有确认「目录不存在」才算原件缺失；权限、设备等错误不能当作已删除
+        let present = match fs::metadata(&source) {
+            Ok(_) => true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e) => return Err(e.into()),
+        };
         let mut moved = None;
-        if source.exists() {
+        if present {
             let trash = self.root.join(TRASH_DIR);
             fs::create_dir_all(&trash)?;
             let name = source.file_name().unwrap_or_default().to_string_lossy();

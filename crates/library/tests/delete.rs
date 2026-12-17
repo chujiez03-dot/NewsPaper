@@ -99,3 +99,66 @@ fn removing_an_unknown_issue_fails_and_changes_nothing() {
     assert!(lib.remove_issue(issue + 100, true).is_err());
     assert_eq!(lib.issues().unwrap().len(), 1);
 }
+
+/// 用 Windows 权限让某个文件夹「存在但读不了属性」，离开作用域时还原。
+#[cfg(windows)]
+struct Unreadable {
+    parent: std::path::PathBuf,
+    folder: std::path::PathBuf,
+}
+
+#[cfg(windows)]
+impl Unreadable {
+    fn new(folder: &std::path::Path) -> Self {
+        let parent = folder.parent().unwrap().to_path_buf();
+        let this = Unreadable {
+            parent,
+            folder: folder.to_path_buf(),
+        };
+        this.acl(&this.parent, "/deny", "*S-1-1-0:(RD)");
+        this.acl(&this.folder, "/deny", "*S-1-1-0:(RA)");
+        assert_eq!(
+            fs::metadata(folder).unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied,
+            "没能造出读不了的目录"
+        );
+        this
+    }
+
+    fn acl(&self, path: &std::path::Path, mode: &str, rule: &str) {
+        let out = std::process::Command::new("icacls")
+            .arg(path)
+            .args([mode, rule])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "icacls 失败");
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Unreadable {
+    fn drop(&mut self) {
+        // 先放开上级才能改里面的权限
+        self.acl(&self.parent, "/remove:d", "*S-1-1-0");
+        self.acl(&self.folder, "/remove:d", "*S-1-1-0");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn unreadable_issue_folder_is_an_error_not_a_success() {
+    for erase in [false, true] {
+        let (_dir, mut lib, id) = setup();
+        let folder = lib.issue_dir(id).unwrap();
+        {
+            let _guard = Unreadable::new(&folder);
+            assert!(lib.remove_issue(id, erase).is_err(), "erase={erase}");
+            assert!(lib.issue(id).is_ok(), "书架上这一期不能没了");
+            assert!(lib.toc(id).is_ok());
+            assert!(lib.find_article(DATE, "A1-harbor").unwrap().is_some());
+        }
+        // 放开权限后文件夹原封不动，之后可以正常删除
+        assert!(folder.join("原版.pdf").exists());
+        assert!(lib.remove_issue(id, erase).is_ok());
+    }
+}
