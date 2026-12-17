@@ -2,6 +2,7 @@
 
 mod annotate;
 mod commands;
+mod export;
 mod import;
 mod learn;
 mod overview;
@@ -145,6 +146,9 @@ pub fn run() {
             overview::save_collection,
             overview::delete_collection,
             overview::tag_annotations,
+            export::export_status,
+            export::set_export_folder,
+            export::export_obsidian,
             learn::lookup_word,
             learn::add_word,
             learn::remove_word,

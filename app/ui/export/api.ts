@@ -1,0 +1,24 @@
+// 和 src-tauri/src/export.rs 的接线。
+
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import type { ExportReport, ExportStatus } from "./types.ts";
+
+// 发布版里 DEV 为 false，假数据整段被去掉
+const mock = import.meta.env.DEV && !isTauri() ? await import("./mock.ts") : null;
+
+function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  return mock ? (mock.call(command, args ?? {}) as Promise<T>) : invoke<T>(command, args);
+}
+
+export const exportStatus = () => call<ExportStatus>("export_status");
+/** 传 null 清除设置 */
+export const setExportFolder = (path: string | null) => call<ExportStatus>("set_export_folder", { path });
+export const exportObsidian = () => call<ExportReport>("export_obsidian");
+
+/** 弹出「选择文件夹」；取消返回 null。 */
+export async function pickFolder(): Promise<string | null> {
+  if (mock) return mock.pickedFolder;
+  const picked = await open({ directory: true, multiple: false, title: "选择导出文件夹" });
+  return typeof picked === "string" ? picked : null;
+}

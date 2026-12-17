@@ -830,6 +830,7 @@ name = "duibao"
 version = "0.0.1"
 dependencies = [
  "duibao-contracts",
+ "duibao-export",
  "duibao-importer",
  "duibao-layout",
  "duibao-learn",
@@ -862,6 +863,13 @@ dependencies = [
 [[package]]
 name = "duibao-export"
 version = "0.0.1"
+dependencies = [
+ "duibao-contracts",
+ "duibao-library",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "duibao-importer"

@@ -3,6 +3,7 @@
   import { fileSrc } from "./api.ts";
   import { dayName, shelfRows, splitShelf, type OpenGroups, type ShelfRow } from "./shelf.ts";
   import type { IssueView, LastRead } from "./types.ts";
+  import ExportDialog from "../export/ExportDialog.svelte";
   import VirtualList, { type ListMemory } from "./VirtualList.svelte";
 
   let {
@@ -35,6 +36,7 @@
     busy: boolean;
   } = $props();
 
+  let exporting = $state(false);
   const shelf = $derived(splitShelf(issues));
 
   type Row = { id: string; type: "bar" | "latest" } | ShelfRow;
@@ -85,6 +87,7 @@
           <button onclick={openBookmarks}>书签</button>
           <button onclick={openMarks}>标注汇总</button>
           <button onclick={openVocab}>生词本</button>
+          <button onclick={() => (exporting = true)}>导出</button>
           {#if resume && resume.issue_id !== shelf.latest?.id}
             <button onclick={() => openArticle(resume.issue_id, resume.article_id)}>
               继续阅读：{resume.title}
@@ -146,6 +149,10 @@
     </div>
   {/snippet}
 </VirtualList>
+
+{#if exporting}
+  <ExportDialog close={() => (exporting = false)} />
+{/if}
 
 <style>
   .column {

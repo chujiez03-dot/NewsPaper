@@ -2,5 +2,12 @@
 name = "duibao-export"
 version.workspace = true
 edition.workspace = true
-# 开工时按需添加：duibao-contracts = { path = "../contracts" }
+
 [dependencies]
+duibao-contracts = { path = "../contracts" }
+duibao-library = { path = "../library" }
+serde.workspace = true
+thiserror = "2.0.21"
+
+[dev-dependencies]
+tempfile = "3.27.0"
