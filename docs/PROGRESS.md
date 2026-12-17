@@ -832,3 +832,6 @@ M4 计划的三个阶段到此完成。
 - 标题 596 个；以小写字母开头 0 个；标题词数 最小 2 / 中位 6 / 最大 14。
 - 取每篇文章第一个区域上沿 30 pt 内的原版文字（不少于 12 个字符的 338 篇），出现在该文章自己正文里的 9 篇（约 2.7%）：7 例是 2–3 个词的短全大写文字（其中 4 例在正文开头 50 个字符内），2 例是出现在正文中段的长混合大小写文字（15 和 21 个词）；未逐例核对内容。
 - 判断：没有看到标题丢第一行的迹象；这 9 例列为已知小问题（疑似栏目标签或相邻文字被排进正文）。
+
+### 版本号统一为 0.1.0（2026-12-17）
+`Cargo.toml`（workspace）、`crates/importer/Cargo.toml` 里对 contracts 的版本要求、`Cargo.lock`、`app/package.json`、`app/package-lock.json`、`tauri.conf.json` 统一为 0.1.0。CI 从 tag 取版本（`v0.1.0` → `0.1.0`）传给 `release-build.ps1 -Version`，安装包文件名和「关于」页显示的版本由它覆盖。`npm run check`、`npm test`、`cargo test --workspace` 通过。
