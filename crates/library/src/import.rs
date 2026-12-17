@@ -10,6 +10,9 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+/// 文件改名；单独成类型，测试里用来模拟失败。
+pub(crate) type Rename<'a> = dyn Fn(&Path, &Path) -> std::io::Result<()> + 'a;
+
 pub(crate) const STAGING_DIR: &str = ".导入中";
 pub(crate) const TRASH_DIR: &str = "回收站";
 
@@ -251,9 +254,19 @@ impl Library {
     /// 写文章 HTML、本期.json，把文件夹挪到最终位置并写数据库。返回期 ID。
     pub fn commit(
         &mut self,
+        staging: Staging,
+        manifest: &IssueManifest,
+        articles: &[Article],
+    ) -> Result<i64> {
+        self.commit_with(staging, manifest, articles, &|a, b| fs::rename(a, b))
+    }
+
+    pub(crate) fn commit_with(
+        &mut self,
         mut staging: Staging,
         manifest: &IssueManifest,
         articles: &[Article],
+        rename: &Rename<'_>,
     ) -> Result<i64> {
         if let Some(id) = issue_by_hash(&self.conn, &staging.hash)? {
             return Ok(id);
@@ -316,10 +329,16 @@ impl Library {
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::rename(&staging.dir, &target)?;
+        rename(&staging.dir, &target)?;
         if let Err(e) = tx.commit() {
-            let _ = fs::rename(&target, &staging.dir);
-            return Err(e.into());
+            return Err(match rename(&target, &staging.dir) {
+                Ok(()) => e.into(),
+                Err(back) => Error::RollbackFailed {
+                    first: e.to_string(),
+                    second: back.to_string(),
+                    path: target.display().to_string(),
+                },
+            });
         }
         staging.committed = true;
 
@@ -340,7 +359,20 @@ impl Library {
 
     /// 同 `delete_issue`，返回文件夹在回收站里的新位置（原来就没有文件夹时是 None）。
     pub(crate) fn move_to_trash(&mut self, issue_id: i64) -> Result<Option<PathBuf>> {
+        self.move_to_trash_with(issue_id, &|a, b| fs::rename(a, b))
+    }
+
+    pub(crate) fn move_to_trash_with(
+        &mut self,
+        issue_id: i64,
+        rename: &Rename<'_>,
+    ) -> Result<Option<PathBuf>> {
         let source = self.issue_dir(issue_id)?;
+        let folder: String =
+            self.conn
+                .query_row("SELECT folder FROM issues WHERE id = ?1", [issue_id], |r| {
+                    r.get(0)
+                })?;
         let tx = self.conn.transaction()?;
         tx.execute(
             "DELETE FROM articles_fts WHERE rowid IN (SELECT id FROM articles WHERE issue_id = ?1)",
@@ -353,17 +385,36 @@ impl Library {
             fs::create_dir_all(&trash)?;
             let name = source.file_name().unwrap_or_default().to_string_lossy();
             let target = paths::unused(&trash, &name);
+            // 数据库提交确认之前，文件夹里放「待确认」标记（记着原位置）：回收站不会清理它，
+            // 重启时据此核对数据库，该移回就移回。
+            crate::trash::write_pending(&source, &folder)?;
             // 文件被占用时这里失败，事务回滚
-            fs::rename(&source, &target)?;
-            crate::trash::write_stamp(&target, time::OffsetDateTime::now_utc());
+            if let Err(e) = rename(&source, &target) {
+                crate::trash::clear_pending(&source);
+                return Err(e.into());
+            }
             moved = Some(target);
         }
         if let Err(e) = tx.commit() {
             if let Some(target) = moved {
-                let _ = fs::remove_file(target.join(crate::trash::STAMP_FILE));
-                let _ = fs::rename(target, &source);
+                return Err(match rename(&target, &source) {
+                    Ok(()) => {
+                        crate::trash::clear_pending(&source);
+                        e.into()
+                    }
+                    // 标记留着：这个文件夹不会被清理，书架上这一期也还在
+                    Err(back) => Error::RollbackFailed {
+                        first: e.to_string(),
+                        second: back.to_string(),
+                        path: target.display().to_string(),
+                    },
+                });
             }
             return Err(e.into());
+        }
+        if let Some(target) = &moved {
+            crate::trash::clear_pending(target);
+            crate::trash::write_stamp(target, time::OffsetDateTime::now_utc());
         }
         Ok(moved)
     }

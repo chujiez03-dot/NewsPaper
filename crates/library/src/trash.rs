@@ -20,6 +20,49 @@ pub(crate) fn write_stamp(folder: &Path, now: OffsetDateTime) {
     let _ = fs::write(folder.join(STAMP_FILE), now.unix_timestamp().to_string());
 }
 
+/// 删除已开始、数据库还没确认提交时放在文件夹里的标记；内容是原来的相对位置。
+/// 带这个标记的文件夹，回收站一律不碰。
+pub(crate) const PENDING_FILE: &str = ".删除待确认";
+
+pub(crate) fn write_pending(folder: &Path, original: &str) -> Result<()> {
+    fs::write(folder.join(PENDING_FILE), original)?;
+    Ok(())
+}
+
+pub(crate) fn clear_pending(folder: &Path) {
+    let _ = fs::remove_file(folder.join(PENDING_FILE));
+}
+
+/// 重启时核对上次没走完的删除：数据库里这一期还在就移回原处，已经不在就补上时间记录。
+pub(crate) fn recover_pending(root: &Path, conn: &rusqlite::Connection) {
+    let Ok(entries) = fs::read_dir(root.join(TRASH_DIR)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let folder = entry.path();
+        let Ok(original) = fs::read_to_string(folder.join(PENDING_FILE)) else {
+            continue;
+        };
+        let original = original.trim();
+        let alive = conn
+            .query_row(
+                "SELECT COUNT(*) FROM issues WHERE folder = ?1",
+                [original],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_or(true, |n| n > 0);
+        if !alive {
+            clear_pending(&folder);
+            write_stamp(&folder, OffsetDateTime::now_utc());
+            continue;
+        }
+        let back = root.join(original);
+        if !back.exists() && fs::rename(&folder, &back).is_ok() {
+            clear_pending(&back);
+        }
+    }
+}
+
 fn read_stamp(folder: &Path) -> Option<i64> {
     fs::read_to_string(folder.join(STAMP_FILE))
         .ok()?
@@ -67,6 +110,9 @@ pub fn purge_trash(root: &Path, now: OffsetDateTime) -> Result<usize> {
     for entry in entries.flatten() {
         let path = entry.path();
         if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        if path.join(PENDING_FILE).exists() {
             continue;
         }
         let Some(since) = read_stamp(&path) else {
