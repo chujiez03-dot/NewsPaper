@@ -147,6 +147,10 @@ pub fn analyze(meta: &IssueMeta, pages: &[PageDocument], cropper: &mut dyn Cropp
             }
         });
 
+        // 填字游戏的提示语不是文章
+        if is_clue_list(&paragraphs) {
+            continue;
+        }
         let mut figures_out: Vec<Figure> = Vec::new();
         let mut warnings = story.warnings.clone();
         let mut wanted: Vec<(&columns::Part, &figures::Fig)> = story
@@ -261,6 +265,17 @@ pub fn analyze(meta: &IssueMeta, pages: &[PageDocument], cropper: &mut dyn Cropp
 }
 
 /// 出现在 3 个以上版面的字体族。
+/// 填字提示语：大量单独的 1–2 位题号夹在短句之间（实测 18%–23%，文章最高约 6%）。
+fn is_clue_list(paragraphs: &[duibao_contracts::article::Paragraph]) -> bool {
+    let words = paragraphs.iter().flat_map(|p| p.text.split_whitespace());
+    let (mut all, mut numbers) = (0usize, 0usize);
+    for w in words {
+        all += 1;
+        numbers += usize::from(w.len() <= 2 && w.bytes().all(|b| b.is_ascii_digit()));
+    }
+    numbers >= 10 && numbers * 100 > all * 12
+}
+
 fn editorial_families(pages: &[lines::PageLines]) -> HashSet<String> {
     let mut seen: HashMap<&str, HashSet<usize>> = HashMap::new();
     for (i, p) in pages.iter().enumerate() {

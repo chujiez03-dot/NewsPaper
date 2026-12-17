@@ -519,3 +519,20 @@ fn quoted_pull_quote_under_a_headline_is_not_a_headline() {
     assert_eq!(out.articles[0].title, "Harbor Plans Stir a Fight");
     assert!(out.articles[0].paragraphs.iter().all(|p| p.text != quote));
 }
+
+#[test]
+fn numbered_clue_list_is_not_an_article() {
+    let [left, _, right] = COLUMNS;
+    let clues: Vec<String> = (1..=14)
+        .map(|n| format!("{n} Spill the beans {} Lead the way", n + 20))
+        .collect();
+    let mut lines = vec![
+        headline("Changes at the Harbor", left),
+        headline("The Daily Puzzle | Edited by Nobody", right),
+    ];
+    lines.extend(column(&filler("harbor", 14), left, 130.0));
+    lines.extend(column(&clues, right, 130.0));
+    let out = run(&[page(0, "X1", lines)]);
+    assert_eq!(out.articles.len(), 1);
+    assert_eq!(out.articles[0].title, "Changes at the Harbor");
+}
