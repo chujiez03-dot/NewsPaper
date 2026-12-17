@@ -11,6 +11,7 @@ mod lines;
 mod puzzle;
 mod roles;
 mod score;
+mod sections;
 mod text;
 
 use duibao_contracts::SCHEMA_VERSION;
@@ -102,7 +103,7 @@ pub fn analyze(meta: &IssueMeta, pages: &[PageDocument], cropper: &mut dyn Cropp
         stats.body_lines += layout.body_lines;
         whats_news.append(&mut layout.whats_news);
         if let Some(banner) = layout.banner.take() {
-            banners.insert(i, title_case(&banner));
+            banners.insert(i, sections::canonical(&title_case(&banner)));
         }
         for (part, figure) in figures::find(&layout, pl, &images, &editorial, &profile, &dict) {
             layout.parts[part].figures.push(figure);
