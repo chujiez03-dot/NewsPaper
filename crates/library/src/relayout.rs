@@ -194,6 +194,27 @@ impl Library {
             o.paragraphs = self.paragraphs(o.id)?;
         }
 
+        // 先确认新结果是完整的，再动旧数据
+        if articles.is_empty() && !old.is_empty() {
+            return Err(Error::Invalid(
+                "重新识别的结果没有文章，已拒绝覆盖现有文章".into(),
+            ));
+        }
+        let given: HashSet<&str> = articles.iter().map(|a| a.slug.as_str()).collect();
+        if given.len() != articles.len() {
+            return Err(Error::Invalid("重新识别的结果里有重复的文章标识".into()));
+        }
+        if let Some(missing) = manifest
+            .sections
+            .iter()
+            .flat_map(|s| &s.article_slugs)
+            .find(|slug| !given.contains(slug.as_str()))
+        {
+            return Err(Error::Invalid(format!(
+                "重新识别的结果缺少清单里列出的文章：{missing}"
+            )));
+        }
+
         let pairs = pair(&old, articles);
         let names = html_names(articles);
         let html_paths: Vec<String> = names

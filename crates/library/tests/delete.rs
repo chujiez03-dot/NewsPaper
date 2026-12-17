@@ -50,7 +50,13 @@ fn footprint_counts_what_the_reader_left() {
 #[test]
 fn footprint_of_an_untouched_issue_is_empty() {
     let (dir, mut lib) = open();
-    let issue = import(&dir, &mut lib, "pdf", DATE, &[article("A1-x", "X", &["Text."])]);
+    let issue = import(
+        &dir,
+        &mut lib,
+        "pdf",
+        DATE,
+        &[article("A1-x", "X", &["Text."])],
+    );
     assert_eq!(
         lib.issue_footprint(issue).unwrap(),
         IssueFootprint {
@@ -85,7 +91,12 @@ fn remove_to_trash_keeps_files_in_trash_and_text_in_database() {
 fn erase_removes_the_copy_even_when_read_only() {
     let (_dir, mut lib, issue) = setup();
     let folder = lib.issue_dir(issue).unwrap();
-    assert!(fs::metadata(folder.join("原版.pdf")).unwrap().permissions().readonly());
+    assert!(
+        fs::metadata(folder.join("原版.pdf"))
+            .unwrap()
+            .permissions()
+            .readonly()
+    );
     assert_eq!(lib.remove_issue(issue, true).unwrap(), Removal::Erased);
     assert!(!folder.exists());
     assert!(!lib.trash_dir().join("2026-12-16 华尔街日报").exists());

@@ -162,3 +162,59 @@ fn backup_weekly_keeps_eight() {
     assert!(has("library.db"));
     assert!(has("笔记/2026/笔记.md"));
 }
+
+fn lone_issue() -> (tempfile::TempDir, duibao_library::Library, i64, i64) {
+    let (dir, mut lib) = open();
+    let old = [
+        article("A1-one", "One", &[FIRST]),
+        article("A1-two", "Two", &[SECOND]),
+    ];
+    let issue = import(&dir, &mut lib, "pdf", DATE, &old);
+    let one = lib.find_article(DATE, "A1-one").unwrap().unwrap();
+    lib.set_flag(one, Flag::Starred, true).unwrap();
+    lib.set_article_tags(one, &["AI".into()]).unwrap();
+    lib.save_progress(one, Some("p1"), 0.5, true).unwrap();
+    (dir, lib, issue, one)
+}
+
+fn untouched(lib: &duibao_library::Library, issue: i64, one: i64) {
+    assert_eq!(
+        lib.toc(issue)
+            .unwrap()
+            .sections
+            .iter()
+            .map(|s| s.articles.len())
+            .sum::<usize>(),
+        2
+    );
+    assert!(lib.article_html(one).unwrap().exists());
+    assert_eq!(lib.article_tags(one).unwrap().len(), 1);
+    assert!(lib.progress(one).unwrap().is_some());
+}
+
+#[test]
+fn an_empty_result_does_not_wipe_an_issue_that_has_articles() {
+    let (_dir, mut lib, issue, one) = lone_issue();
+    let empty: [duibao_contracts::article::Article; 0] = [];
+    assert!(
+        lib.relayout(issue, &manifest(DATE, &empty), &empty)
+            .is_err()
+    );
+    untouched(&lib, issue, one);
+}
+
+#[test]
+fn a_result_missing_listed_articles_is_refused() {
+    let (_dir, mut lib, issue, one) = lone_issue();
+    // 清单列了两篇，文章只给了一篇
+    let both = [
+        article("A1-one", "One", &[FIRST]),
+        article("A1-two", "Two", &[SECOND]),
+    ];
+    let partial = [both[0].clone()];
+    assert!(
+        lib.relayout(issue, &manifest(DATE, &both), &partial)
+            .is_err()
+    );
+    untouched(&lib, issue, one);
+}
