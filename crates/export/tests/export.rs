@@ -496,3 +496,92 @@ fn summary_of_a_filter_touches_only_its_own_file() {
 
     assert!(matches!(export_summary(&e.lib, None, "x", &q, NOW), Err(Error::NoFolder)));
 }
+
+// ---- 3a：Callout ----
+
+use duibao_export::{Options, export_notes_opts, export_summary_opts};
+
+fn callout() -> Options {
+    Options { callout: true }
+}
+
+#[test]
+fn callout_is_off_by_default() {
+    assert!(!Options::default().callout);
+}
+
+#[test]
+fn default_options_output_is_identical_to_plain_export() {
+    let a = setup();
+    let b = setup();
+    export_notes(&a.lib, Some(&a.out), NOW).unwrap();
+    export_notes_opts(&b.lib, Some(&b.out), NOW, Options::default()).unwrap();
+    let strip = |e: &Env| {
+        files(&e.out).iter().map(|p| (p.strip_prefix(&e.out).unwrap().to_path_buf(), fs::read(p).unwrap())).collect::<Vec<_>>()
+    };
+    assert_eq!(strip(&a), strip(&b));
+    assert!(!read(&article_path(&a.out)).contains("[!"));
+}
+
+#[test]
+fn callouts_map_colors_and_keep_quote_note_and_source_inside() {
+    let mut e = setup();
+    let mut other = mark("z", SLUG, TITLE, "p2", P2, "counted 40% more pears", 2);
+    other.note_markdown = Some("第一行\n\n- 列表\n**粗体**".into());
+    e.lib.save_annotation(&other).unwrap();
+    export_notes_opts(&e.lib, Some(&e.out), NOW, callout()).unwrap();
+    let text = read(&article_path(&e.out));
+    assert!(text.contains("> [!important] 重点\n> Lanterns drifted over the harbor\n> — 第 1 段 · [原文](duibao://"), "{text}");
+    assert!(text.contains("> [!example] 例子\n> the ferry waited\n"));
+    assert!(text.contains("> [!important] 重点\n> counted 40\\% more pears\n"), "{text}");
+    // 笔记在 Callout 里，空行用 `>`，不留在 Callout 外
+    assert!(text.contains(">\n> 灯笼的意象，**很重要**\n"), "{text}");
+    assert!(text.contains(">\n> 第一行\n>\n> - 列表\n> **粗体**\n"), "{text}");
+    assert_eq!(text.matches("灯笼的意象").count(), 1);
+    // 元信息行仍在外面
+    assert!(text.contains("\n颜色：重点 · 标签：#AI #海港 · 2026-12-16\n"));
+    // 引文色映射
+    let orchard = read(&files(&e.out).into_iter().find(|p| p.to_string_lossy().contains("Orchard")).unwrap());
+    assert!(orchard.contains("> [!quote] 引文\n> 40\\% more pears\n"), "{orchard}");
+}
+
+#[test]
+fn unknown_color_names_fall_back_to_note() {
+    let mut e = setup();
+    let mut c = e.lib.colors().unwrap().into_iter().find(|c| c.id == 3).unwrap();
+    c.name = "我的自定义".into();
+    e.lib.save_color(&c).unwrap();
+    export_notes_opts(&e.lib, Some(&e.out), NOW, callout()).unwrap();
+    assert!(read(&article_path(&e.out)).contains("> [!note] 我的自定义\n> the ferry waited\n"));
+}
+
+#[test]
+fn toggling_callout_rewrites_only_the_block_and_is_stable() {
+    let e = setup();
+    export_notes(&e.lib, Some(&e.out), NOW).unwrap();
+    let path = article_path(&e.out);
+    let mut text = read(&path).replace("type: wsj-article\n", "type: wsj-article\nrating: 5\n");
+    text.push_str("我自己写的\n");
+    fs::write(&path, &text).unwrap();
+
+    let on = export_notes_opts(&e.lib, Some(&e.out), LATER, callout()).unwrap();
+    assert_eq!(on.skipped, []);
+    let with = read(&path);
+    assert!(with.contains("[!important]") && with.contains("rating: 5\n") && with.ends_with("我自己写的\n"));
+    // 开着时重复导出一致
+    let first = snapshot(&e.out);
+    export_notes_opts(&e.lib, Some(&e.out), LATER, callout()).unwrap();
+    assert_eq!(snapshot(&e.out), first);
+    // 关掉：回到普通引用块，手写内容仍在
+    export_notes(&e.lib, Some(&e.out), LATER).unwrap();
+    let off = read(&path);
+    assert!(!off.contains("[!") && off.contains("> Lanterns drifted over the harbor\n") && off.ends_with("我自己写的\n"));
+}
+
+#[test]
+fn callout_applies_to_summaries_too() {
+    let e = setup();
+    let q = AnnotationQuery { color_id: Some(2), ..Default::default() };
+    export_summary_opts(&e.lib, Some(&e.out), "重点汇总", &q, NOW, callout()).unwrap();
+    assert!(read(&e.out.join("标注汇总").join("重点汇总.md")).contains("> [!important] 重点\n> Lanterns drifted"));
+}

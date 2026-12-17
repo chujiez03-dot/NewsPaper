@@ -100,7 +100,7 @@ fn source_link(a: &Annotation) -> Option<String> {
 }
 
 /// 一条标注：摘录、笔记、一行元信息。
-pub fn item(a: &Annotation) -> String {
+pub fn item(a: &Annotation, callout: bool) -> String {
     let mut out = String::new();
     let mut meta: Vec<String> = Vec::new();
     match &a.target {
@@ -110,7 +110,11 @@ pub fn item(a: &Annotation) -> String {
                 tail.push_str(" · ");
                 tail.push_str(&link);
             }
-            out.push_str(&quote_block(quote, &tail));
+            out.push_str(&if callout {
+                callout_block(a, quote, &tail)
+            } else {
+                quote_block(quote, &tail)
+            });
             out.push('\n');
             if let Some(color) = &a.color {
                 meta.push(format!("颜色：{}", escape_inline(color.name.trim())));
@@ -125,7 +129,9 @@ pub fn item(a: &Annotation) -> String {
             }
         }
     }
-    if let Some(note) = a.note_markdown.as_deref().map(note_body)
+    let note_inside = callout && matches!(a.target, Target::Range { .. });
+    if !note_inside
+        && let Some(note) = a.note_markdown.as_deref().map(note_body)
         && !note.is_empty()
     {
         out.push_str(&note);
@@ -154,12 +160,12 @@ fn notes_section(heading: &str, notes: &[Annotation]) -> String {
     }
     let mut out = format!("## {heading}\n\n");
     for a in shown {
-        out.push_str(&item(a));
+        out.push_str(&item(a, false));
     }
     out
 }
 
-pub fn article_block(doc: &ArticleDoc, index_stem: &str) -> String {
+pub fn article_block(doc: &ArticleDoc, index_stem: &str, callout: bool) -> String {
     let mut out = format!("# {}\n\n", escape_inline(clean(&doc.title).trim()));
     let mut line = vec![format!("[[{}]]", link_name(index_stem))];
     if let Some(p) = &doc.page {
@@ -183,7 +189,7 @@ pub fn article_block(doc: &ArticleDoc, index_stem: &str) -> String {
     for (name, items) in groups.values() {
         out.push_str(&format!("## {}（{}）\n\n", escape_inline(name), items.len()));
         for a in items {
-            out.push_str(&item(a));
+            out.push_str(&item(a, callout));
         }
     }
     out.push_str(&notes_section("整篇笔记", &doc.notes));
@@ -218,7 +224,7 @@ fn page_key(label: &str) -> (String, u32, String) {
     (letters, digits.parse().unwrap_or(0), label.to_string())
 }
 
-pub fn issue_block(doc: &IssueDoc) -> String {
+pub fn issue_block(doc: &IssueDoc, callout: bool) -> String {
     let mut out = format!(
         "# {} {}\n\n",
         doc.date,
@@ -239,7 +245,7 @@ pub fn issue_block(doc: &IssueDoc) -> String {
     if !doc.others.is_empty() {
         out.push_str("## 其他标注\n\n");
         for a in &doc.others {
-            out.push_str(&item(a));
+            out.push_str(&item(a, callout));
         }
     }
     out
@@ -405,4 +411,44 @@ pub fn empty_summary_block(title: &str) -> String {
 
 pub fn escape_inline_pub(s: &str) -> String {
     escape_inline(s)
+}
+
+/// Obsidian Callout 的类型：按默认颜色名对应，其他名字用 `note`。
+pub fn callout_type(color_name: &str) -> &'static str {
+    match color_name.trim() {
+        "引文" => "quote",
+        "重点" => "important",
+        "例子" => "example",
+        "疑问" => "question",
+        "数据" => "abstract",
+        _ => "note",
+    }
+}
+
+/// 划线做成 Callout：摘录、出处行和笔记都在里面，颜色名当标题。
+fn callout_block(a: &Annotation, quote: &str, tail: &str) -> String {
+    let name = a.color.as_ref().map(|c| c.name.trim()).unwrap_or("");
+    let ty = callout_type(name);
+    let title = clean(name).replace('\n', " ");
+    let mut out = if title.is_empty() {
+        format!("> [!{ty}]\n")
+    } else {
+        format!("> [!{ty}] {}\n", escape_inline(&title))
+    };
+    out.push_str(&quote_block(quote, tail));
+    if let Some(note) = a.note_markdown.as_deref().map(note_body)
+        && !note.is_empty()
+    {
+        out.push_str(">\n");
+        for line in note.lines() {
+            if line.trim().is_empty() {
+                out.push_str(">\n");
+            } else {
+                out.push_str("> ");
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+    }
+    out
 }

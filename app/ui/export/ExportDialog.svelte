@@ -40,6 +40,11 @@
     }
   }
 
+  async function toggleCallout(on: boolean) {
+    const next = await guard(api.setExportCallout(on));
+    if (next) status = next;
+  }
+
   async function run() {
     // 灰按钮点了只是提示，不报错、不写任何东西
     if (!status?.ready || busy) return;
@@ -88,6 +93,15 @@
       {#if status?.folder}<button onclick={clear}>清除</button>{/if}
     </div>
   </section>
+
+  <label class="option">
+    <input
+      type="checkbox"
+      checked={status?.callout ?? false}
+      onchange={(e) => void toggleCallout(e.currentTarget.checked)}
+    />
+    用 Obsidian 的 Callout 语法显示划线（按颜色区分「引文」「重点」等）
+  </label>
 
   <div class="row">
     <button
@@ -164,6 +178,16 @@
   button[aria-disabled="true"] {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+  .option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+  .option input {
+    width: 20px;
+    height: 20px;
   }
   .muted {
     color: var(--muted);

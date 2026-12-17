@@ -10,4 +10,7 @@ mod region;
 mod render;
 mod text;
 
-pub use notes::{Error, Report, Skipped, export_notes, export_notes_with, export_summary};
+pub use notes::{
+    Error, Options, Report, Skipped, export_notes, export_notes_opts, export_notes_with, export_summary,
+    export_summary_opts,
+};

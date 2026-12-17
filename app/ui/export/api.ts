@@ -14,6 +14,7 @@ function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
 export const exportStatus = () => call<ExportStatus>("export_status");
 /** 传 null 清除设置 */
 export const setExportFolder = (path: string | null) => call<ExportStatus>("set_export_folder", { path });
+export const setExportCallout = (on: boolean) => call<ExportStatus>("set_export_callout", { on });
 export const exportObsidian = () => call<ExportReport>("export_obsidian");
 /** 把汇总页当前的筛选结果导出成一篇 Markdown；`query` 是汇总页的筛选条件 */
 export const exportSummary = (name: string, query: Record<string, unknown>) =>

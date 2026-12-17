@@ -7,7 +7,8 @@
 - 主题本：每个主题本一个文件 `主题本/<名字>.md`（按主题本编号认，改名后仍写同一个文件，删除后区块置空）。
 - 标注汇总：`export_summary(…, 名字, 筛选条件, …)` 把一个筛选结果导出成 `标注汇总/<名字>.md`，按文章分组、每条带出处；只写这一个文件，完整导出不会清空它。
 - 汇总页的「导出 Markdown」按钮调用 `export_summary`（改动在 `app/ui/annotate/Overview.svelte`）。
-- 可选待办：自动更新（做的话必须默认关闭）、Callout 语法（见 docs/PROGRESS.md）。
+- **Callout（可选，默认关）**：`Options { callout: true }`（`export_notes_opts`、`export_summary_opts`；设置键 `export.callout`，默认 false，开关在「导出」对话框）。划线的摘录、出处行和笔记放进 `> [!类型] 颜色名`，元信息行（颜色、标签、日期、失效提示）仍在外面。类型：引文→`quote`、重点→`important`、例子→`example`、疑问→`question`、数据→`abstract`，其他名字（含自己改过的）→`note`。整篇和整期笔记不用 Callout。笔记、索引、主题本、汇总共用同一个渲染。切换开关后下次导出会改写区块（「我的补充」不动）。
+- 可选待办：自动更新（做的话必须默认关闭，见 docs/PROGRESS.md）。
 - 以后再做：EPUB、Anki、生词本 CSV、「导出全部数据」。EPUB 要带整篇原文，与「只导出摘录」冲突，做之前先问。
 - 双向同步是进阶选项，默认关闭，没做。
 

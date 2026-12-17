@@ -11,10 +11,30 @@ type CmdResult<T> = Result<T, String>;
 
 const KEY: &str = "export.folder";
 
+const CALLOUT_KEY: &str = "export.callout";
+
+/// 默认关：没设置过就是 false。
+fn callout_on(lib: &duibao_library::Library) -> CmdResult<bool> {
+    Ok(lib
+        .setting(CALLOUT_KEY)
+        .map_err(text)?
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false))
+}
+
+#[tauri::command]
+pub(crate) async fn set_export_callout(state: State<'_, AppState>, on: bool) -> CmdResult<ExportStatus> {
+    let lib = library(&state)?;
+    lib.set_setting(CALLOUT_KEY, &serde_json::Value::Bool(on)).map_err(text)?;
+    Ok(status_of(saved_folder(&lib)?, callout_on(&lib)?))
+}
+
 #[derive(Serialize)]
 pub(crate) struct ExportStatus {
     /// 用户选的文件夹，没选是 None
     folder: Option<String>,
+    /// 用 Callout 语法显示划线（默认 false）
+    callout: bool,
     /// 能导出吗
     ready: bool,
     /// 不能导出时给界面看的原因
@@ -29,13 +49,14 @@ fn saved_folder(lib: &duibao_library::Library) -> CmdResult<Option<PathBuf>> {
         .filter(|p| !p.as_os_str().is_empty()))
 }
 
-fn status_of(folder: Option<PathBuf>) -> ExportStatus {
+fn status_of(folder: Option<PathBuf>, callout: bool) -> ExportStatus {
     let (ready, hint) = match &folder {
         None => (false, Some("请先在设置里选择导出文件夹".to_string())),
         Some(p) if !p.is_dir() => (false, Some("导出文件夹找不到了，请重新选择".to_string())),
         Some(_) => (true, None),
     };
     ExportStatus {
+        callout,
         folder: folder.map(|p| p.to_string_lossy().into_owned()),
         ready,
         hint,
@@ -44,7 +65,8 @@ fn status_of(folder: Option<PathBuf>) -> ExportStatus {
 
 #[tauri::command]
 pub(crate) async fn export_status(state: State<'_, AppState>) -> CmdResult<ExportStatus> {
-    Ok(status_of(saved_folder(&*library(&state)?)?))
+    let lib = library(&state)?;
+    Ok(status_of(saved_folder(&lib)?, callout_on(&lib)?))
 }
 
 /// `None` 或空字符串 = 清除设置。
@@ -63,7 +85,7 @@ pub(crate) async fn set_export_folder(
         }
         None => lib.set_setting(KEY, &serde_json::Value::Null).map_err(text)?,
     }
-    Ok(status_of(saved_folder(&lib)?))
+    Ok(status_of(saved_folder(&lib)?, callout_on(&lib)?))
 }
 
 /// 把汇总页当前的筛选结果导出成一篇 Markdown（`标注汇总/<名字>.md`）。
@@ -84,7 +106,8 @@ pub(crate) async fn export_summary(
         let now = time::OffsetDateTime::now_utc()
             .format(&time::format_description::well_known::Rfc3339)
             .map_err(|e| e.to_string())?;
-        duibao_export::export_summary(&lib, folder.as_deref(), &name, &query, &now)
+        let opts = duibao_export::Options { callout: callout_on(&lib)? };
+        duibao_export::export_summary_opts(&lib, folder.as_deref(), &name, &query, &now, opts)
             .map_err(|e| e.to_string())
     })
     .await
@@ -102,7 +125,9 @@ pub(crate) async fn export_obsidian(app: AppHandle) -> CmdResult<Report> {
         let now = time::OffsetDateTime::now_utc()
             .format(&time::format_description::well_known::Rfc3339)
             .map_err(|e| e.to_string())?;
-        duibao_export::export_notes(&lib, folder.as_deref(), &now).map_err(|e| e.to_string())
+        let opts = duibao_export::Options { callout: callout_on(&lib)? };
+        duibao_export::export_notes_opts(&lib, folder.as_deref(), &now, opts)
+            .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -114,20 +139,41 @@ mod tests {
 
     #[test]
     fn nothing_selected_means_not_ready_with_the_agreed_hint() {
-        let s = status_of(None);
+        let s = status_of(None, false);
         assert!(!s.ready);
         assert_eq!(s.hint.as_deref(), Some("请先在设置里选择导出文件夹"));
     }
 
     #[test]
     fn a_missing_folder_is_not_ready() {
-        let s = status_of(Some(PathBuf::from("Z:/这里没有/文件夹")));
+        let s = status_of(Some(PathBuf::from("Z:/这里没有/文件夹")), false);
         assert!(!s.ready && s.hint.is_some());
     }
 
     #[test]
     fn existing_folder_is_ready() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(status_of(Some(dir.path().to_path_buf())).ready);
+        assert!(status_of(Some(dir.path().to_path_buf()), false).ready);
+    }
+
+    #[test]
+    fn callout_is_off_until_the_user_turns_it_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = duibao_library::Library::open(dir.path().join("库")).unwrap();
+        assert_eq!(lib.setting(CALLOUT_KEY).unwrap(), None, "没有预置值");
+        assert!(!callout_on(&lib).unwrap());
+        assert!(!status_of(None, callout_on(&lib).unwrap()).callout);
+        lib.set_setting(CALLOUT_KEY, &serde_json::Value::Bool(true)).unwrap();
+        assert!(callout_on(&lib).unwrap());
+        lib.set_setting(CALLOUT_KEY, &serde_json::Value::Null).unwrap();
+        assert!(!callout_on(&lib).unwrap());
+    }
+
+    #[test]
+    fn a_garbled_setting_still_means_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = duibao_library::Library::open(dir.path().join("库")).unwrap();
+        lib.set_setting(CALLOUT_KEY, &serde_json::json!("yes")).unwrap();
+        assert!(!callout_on(&lib).unwrap());
     }
 }

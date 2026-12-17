@@ -82,7 +82,7 @@ impl Run<'_> {
                     order.push(key.clone());
                     group_header(a)
                 });
-                entry.push_str(&item(a));
+                entry.push_str(&item(a, self.opts.callout));
             }
             total += page.items.len();
             if page.items.is_empty() || total as u32 >= page.total {

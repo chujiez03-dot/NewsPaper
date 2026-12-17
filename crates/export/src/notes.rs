@@ -47,20 +47,38 @@ pub struct Report {
     pub skipped: Vec<Skipped>,
 }
 
+/// 导出选项。默认值都是「关」，和没有这个选项时的输出完全一样。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Options {
+    /// 用 Obsidian 的 Callout 语法（`> [!quote]`）显示划线，按颜色区分
+    pub callout: bool,
+}
+
 const PAGE: u32 = 200;
 /// Windows 路径上限 260，留一点余量。
 const PATH_BUDGET: usize = 240;
 
 /// 导出到 `folder`：文章笔记、本期索引、生词本、主题本。`now` 是 RFC 3339 UTC 时间，写进 `updated`。
-/// 没有设置文件夹时什么都不写。
+/// 没有设置文件夹时什么都不写。选项全用默认值（都是关）。
 pub fn export_notes(lib: &Library, folder: Option<&Path>, now: &str) -> Result<Report, Error> {
-    export_notes_with(lib, folder, now, &|_| {})
+    export_notes_opts(lib, folder, now, Options::default())
+}
+
+/// 同上，带选项。
+pub fn export_notes_opts(
+    lib: &Library,
+    folder: Option<&Path>,
+    now: &str,
+    opts: Options,
+) -> Result<Report, Error> {
+    export_all(lib, folder, now, opts, &|_| {})
 }
 
 fn start<'a>(
     folder: Option<&'a Path>,
     now: &'a str,
     hook: &'a dyn Fn(&Path),
+    opts: Options,
 ) -> Result<Run<'a>, Error> {
     let root = match folder {
         Some(p) if !p.as_os_str().is_empty() => p,
@@ -77,6 +95,7 @@ fn start<'a>(
         claimed: HashSet::new(),
         report: Report::default(),
         hook,
+        opts,
     })
 }
 
@@ -88,7 +107,17 @@ pub fn export_notes_with(
     now: &str,
     before_replace: &dyn Fn(&Path),
 ) -> Result<Report, Error> {
-    let mut run = start(folder, now, before_replace)?;
+    export_all(lib, folder, now, Options::default(), before_replace)
+}
+
+fn export_all(
+    lib: &Library,
+    folder: Option<&Path>,
+    now: &str,
+    opts: Options,
+    before_replace: &dyn Fn(&Path),
+) -> Result<Report, Error> {
+    let mut run = start(folder, now, before_replace, opts)?;
     run.all(lib)?;
     run.vocab(lib)?;
     run.collections(lib)?;
@@ -106,7 +135,19 @@ pub fn export_summary(
     query: &AnnotationQuery,
     now: &str,
 ) -> Result<Report, Error> {
-    let mut run = start(folder, now, &|_| {})?;
+    export_summary_opts(lib, folder, name, query, now, Options::default())
+}
+
+/// 同上，带选项。
+pub fn export_summary_opts(
+    lib: &Library,
+    folder: Option<&Path>,
+    name: &str,
+    query: &AnnotationQuery,
+    now: &str,
+    opts: Options,
+) -> Result<Report, Error> {
+    let mut run = start(folder, now, &|_| {}, opts)?;
     let id = format!("summary/{}", name.trim());
     run.summary(lib, &id, "标注汇总", name.trim(), query)?;
     Ok(run.report)
@@ -122,6 +163,7 @@ pub(crate) struct Run<'a> {
     pub(crate) claimed: HashSet<String>,
     pub(crate) report: Report,
     pub(crate) hook: &'a dyn Fn(&Path),
+    pub(crate) opts: Options,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -285,7 +327,7 @@ impl Run<'_> {
                 let path = self.path_for(&doc.id, Some(&folder_name), &stem);
                 let (head, tail) = article_front(&doc);
                 let tags = doc.tags.clone();
-                let block = article_block(&doc, &index_stem);
+                let block = article_block(&doc, &index_stem, self.opts.callout);
                 self.report.annotations += count as u32;
                 self.write(
                     &doc.id,
@@ -354,7 +396,7 @@ impl Run<'_> {
                 others,
             };
             let (head, tail) = issue_front(&doc);
-            let block = issue_block(&doc);
+            let block = issue_block(&doc, self.opts.callout);
             let tags = doc.tags.clone();
             self.write(
                 &issue_id,

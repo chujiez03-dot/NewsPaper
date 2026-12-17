@@ -508,3 +508,17 @@ M4 计划的三个阶段到此完成。
 
 ### 验证范围
 - **目前只用 WSJ 的数据验证过，其他报纸没有测**：报名对照只认 WSJ（其他用原名），期文件夹、文件名、`duibao_id`（含报名）、版次和卷期的写法都只按 WSJ 的样子测过。
+
+## M7 export 3a：Callout 语法（2026-12-17，未提交）
+
+### 做了
+- `Options { callout }`，默认 false（`Options::default()` 有测试）；`export_notes_opts`、`export_summary_opts`，原来的 `export_notes`、`export_summary` 签名不变、仍用默认选项。关闭时输出与以前逐字节一致（有测试比较）。
+- 开启后划线显示为 `> [!类型] 颜色名`：摘录、出处行、笔记（空行用 `>`）都在里面；类型对应见 README；元信息行在外面。整篇、整期笔记不用 Callout。笔记、索引页、主题本、汇总共用同一个渲染。
+- 接线：设置键 `export.callout`，没设置或值不是布尔都当关；`export_status` 返回 `callout`；新增命令 `set_export_callout`；`export_obsidian` 和 `export_summary` 读取该设置。「导出」对话框加了复选框。
+- 测试：`crates/export` 新增 6 个（默认关、默认选项输出一致、颜色到类型的映射与自定义颜色回落为 `note`、笔记多行与特殊字符在 Callout 里、开关切换只改区块且开着重复导出一致、汇总也生效）；`app/src-tauri` 新增 2 个（默认值为 false、乱值当关）。
+- `crates/library`、契约、其他模块没改。
+
+### 没做 / 已知问题
+- 没在真实 Obsidian 里看 Callout 的渲染效果；浏览器里没有重新看对话框（只过了类型检查）。
+- 笔记里如果自己写了以 `>` 开头的引用，会在 Callout 里变成嵌套引用，属于正常的 Markdown 行为。
+- 3b 自动更新未做。
