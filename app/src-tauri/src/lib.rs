@@ -6,10 +6,10 @@ mod import;
 mod learn;
 mod overview;
 
-use duibao_learn::Dictionary;
+use duibao_learn::{AiClient, Dictionary, NoAi};
 use duibao_library::Library;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::{App, Manager};
 
 /// 资料库里放报纸文件的子目录；界面只能读到这里面的文件。
@@ -23,6 +23,8 @@ pub(crate) struct AppState {
     pub pdfium_dirs: Vec<PathBuf>,
     /// 第一次查词时才打开
     pub dictionary: Dictionary,
+    /// AI 服务。M8 做好之前是 NoAi：什么都不发。
+    pub ai: Arc<dyn AiClient>,
 }
 
 /// 持锁期间出过 panic 也继续用：数据库事务已经自己回滚。
@@ -108,6 +110,7 @@ pub fn run() {
                 importing: Mutex::new(()),
                 pdfium_dirs: pdfium_dirs(app),
                 dictionary: Dictionary::new(dictionary_path(app)),
+                ai: Arc::new(NoAi),
             });
             Ok(())
         })
@@ -151,6 +154,10 @@ pub fn run() {
             learn::due_words,
             learn::review_word,
             learn::split_text,
+            learn::ai_status,
+            learn::translate_selection,
+            learn::explain_sentence,
+            learn::cancel_ai,
         ])
         .run(tauri::generate_context!())
         .expect("启动读报失败");

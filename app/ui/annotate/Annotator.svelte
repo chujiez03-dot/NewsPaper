@@ -30,7 +30,9 @@
   } from "./range.ts";
   import Toolbar from "./Toolbar.svelte";
   import WordCard from "../learn/WordCard.svelte";
+  import AiCard from "../learn/AiCard.svelte";
   import SplitCard from "../learn/SplitCard.svelte";
+  import { ai, loadAi } from "../learn/state.svelte.ts";
   import { canSplit, singleWord } from "../learn/words.ts";
   import { isMark, type Annotation, type Color, type Mark, type Note, type RangeTarget } from "./types.ts";
 
@@ -75,6 +77,15 @@
   let card = $state.raw<{ word: string; offset: number; pid: string; anchor: Anchor } | null>(null);
   /** 拆句卡片（M6）：只用选中的这段文字 */
   let splitting = $state.raw<{ text: string; anchor: Anchor } | null>(null);
+  /** 翻译卡片（M6）：只把选中的文字交给 AI */
+  let translating = $state.raw<{ text: string; anchor: Anchor } | null>(null);
+
+  function startTranslate() {
+    if (!tool) return;
+    translating = { text: tool.target.quote.replace(/\s+/g, " ").trim(), anchor: tool.anchor };
+    tool = null;
+    window.getSelection()?.removeAllRanges();
+  }
   const toolWord = $derived(tool ? singleWord(tool.target.quote, tool.target.start.offset) : null);
 
   function startSplit() {
@@ -452,6 +463,7 @@
     menu = null;
     card = null;
     splitting = null;
+    translating = null;
   }
   function onpointerup(e: PointerEvent) {
     pressing = false;
@@ -514,6 +526,7 @@
   onMount(() => {
     document.head.append(style);
     void reload();
+    void loadAi();
     void guard(api.listColors().then((list) => (colors = list)));
     return () => {
       clearTimeout(timer);
@@ -570,6 +583,8 @@
     pen={startPen}
     lookup={toolWord ? lookup : null}
     split={canSplit(tool.target.quote) ? startSplit : null}
+    translate={startTranslate}
+    aiOn={ai.configured}
   />
 {/if}
 
@@ -586,7 +601,23 @@
 
 {#if splitting}
   {#key splitting}
-    <SplitCard text={splitting.text} anchor={splitting.anchor} close={() => (splitting = null)} />
+    <SplitCard
+      text={splitting.text}
+      articleId={record.id}
+      anchor={splitting.anchor}
+      close={() => (splitting = null)}
+    />
+  {/key}
+{/if}
+
+{#if translating}
+  {#key translating}
+    <AiCard
+      text={translating.text}
+      articleId={record.id}
+      anchor={translating.anchor}
+      close={() => (translating = null)}
+    />
   {/key}
 {/if}
 

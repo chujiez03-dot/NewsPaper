@@ -68,8 +68,28 @@ function fakeSplit(text: string): Segment[] {
   }));
 }
 
+// 地址后加 ?ai 当作已配置 AI，?ai&aifail 让请求失败；只为看界面
+const flags = new URLSearchParams(location.search);
+const cancelled = new Set<number>();
+
+async function fakeAi(id: number, text: string, what: string): Promise<unknown> {
+  await new Promise((r) => setTimeout(r, 1500));
+  if (cancelled.delete(id)) return { status: "cancelled" };
+  if (flags.has("aifail")) return { status: "failed", message: "没有网络，请检查网络后重试" };
+  return { status: "ok", text: `（假数据的${what}）${text.slice(0, 40)}……\n第二行：这里是编造的内容。` };
+}
+
 export async function call(command: string, args: Record<string, unknown>): Promise<unknown> {
   switch (command) {
+    case "ai_status":
+      return { configured: flags.has("ai") };
+    case "translate_selection":
+      return fakeAi(args.id as number, args.text as string, "译文");
+    case "explain_sentence":
+      return fakeAi(args.id as number, args.text as string, "讲解");
+    case "cancel_ai":
+      cancelled.add(args.id as number);
+      return;
     case "split_text":
       return [fakeSplit(args.text as string)];
     case "lookup_word": {

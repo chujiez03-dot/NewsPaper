@@ -2,6 +2,7 @@
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type {
+  AiOutcome,
   Grade,
   Segment,
   LookupView,
@@ -27,4 +28,11 @@ export const vocabPage = (keyword: string, offset: number, limit: number) =>
 export const vocabContexts = (id: number) => call<VocabContext[]>("vocab_contexts", { id });
 export const dueWords = (limit: number) => call<VocabItem[]>("due_words", { limit });
 export const splitText = (text: string) => call<Segment[][]>("split_text", { text });
+export const aiStatus = () => call<{ configured: boolean }>("ai_status");
+/** 只传选中的文字和它所在的文章；后端会核对文字确实在这篇文章里 */
+export const translateSelection = (id: number, articleId: number, text: string) =>
+  call<AiOutcome>("translate_selection", { id, articleId, text });
+export const explainSentence = (id: number, articleId: number, text: string) =>
+  call<AiOutcome>("explain_sentence", { id, articleId, text });
+export const cancelAi = (id: number) => call<void>("cancel_ai", { id });
 export const reviewWord = (id: number, grade: Grade) => call<void>("review_word", { id, grade });

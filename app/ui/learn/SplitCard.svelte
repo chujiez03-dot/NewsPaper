@@ -3,17 +3,20 @@
   import { onMount } from "svelte";
   import { place, type Anchor } from "../annotate/dom.ts";
   import * as api from "./api.ts";
+  import AiResult from "./AiResult.svelte";
   import { splitUi } from "./state.svelte.ts";
   import type { Segment } from "./types.ts";
   import { KIND_LABEL } from "./words.ts";
 
   let {
     text,
+    articleId,
     anchor,
     close,
   }: {
     /** 选中的原文 */
     text: string;
+    articleId: number;
     anchor: Anchor;
     close: () => void;
   } = $props();
@@ -74,6 +77,9 @@
       {/each}
     {/if}
   {/if}
+
+  <!-- 讲解需要 AI：没配置时灰掉。只发上面这段原文 -->
+  <AiResult purpose="explain" {articleId} {text} />
 </div>
 
 <style>

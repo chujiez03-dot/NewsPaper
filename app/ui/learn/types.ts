@@ -80,3 +80,10 @@ export interface Segment {
   level: 0 | 1;
   kind: SegmentKind;
 }
+
+/** AI 请求的结果；失败也是结果，不抛错 */
+export type AiOutcome =
+  | { status: "ok"; text: string }
+  | { status: "not_configured" }
+  | { status: "cancelled" }
+  | { status: "failed"; message: string };

@@ -13,6 +13,8 @@
     pen,
     lookup = null,
     split = null,
+    translate = null,
+    aiOn = false,
   }: {
     colors: Color[];
     anchor: Anchor;
@@ -24,6 +26,9 @@
     lookup?: (() => void) | null;
     /** 选中的文字够长时才有 */
     split?: (() => void) | null;
+    /** 翻译（需要 AI）；没配置时按钮灰掉，点一下只说明原因 */
+    translate?: (() => void) | null;
+    aiOn?: boolean;
   } = $props();
 </script>
 
@@ -47,6 +52,14 @@
   <button onclick={pen}>荧光笔</button>
   {#if lookup}<button onclick={lookup}>查词</button>{/if}
   {#if split}<button onclick={split}>拆句</button>{/if}
+  {#if translate}
+    <button
+      class:off={!aiOn}
+      aria-disabled={!aiOn}
+      title={aiOn ? "" : "尚未配置 AI"}
+      onclick={translate}>翻译</button
+    >
+  {/if}
   <button onclick={copy}>复制</button>
 </div>
 
@@ -69,5 +82,8 @@
   }
   small {
     color: var(--muted);
+  }
+  .off {
+    opacity: 0.45;
   }
 </style>

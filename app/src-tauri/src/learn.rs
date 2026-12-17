@@ -1,8 +1,8 @@
 //! M6 查词和生词本的命令：词典和间隔计算在 crates/learn，读写在 library。
 
 use crate::AppState;
-use crate::commands::{library, text};
-use duibao_learn::{Dictionary, Grade, Lookup, RuleSplitter, Segment};
+use crate::commands::{library, text, text as text_of};
+use duibao_learn::{Dictionary, Grade, Lookup, Outcome, Purpose, RuleSplitter, Segment};
 use duibao_library::{
     Library, NewContext, VocabContext, VocabItem, VocabPage, VocabQuery, VocabSchedule, VocabWord,
 };
@@ -155,6 +155,73 @@ pub(crate) async fn split_text(text: String) -> CmdResult<Vec<Vec<Segment>>> {
         return Err(format!("选得太长了，请选 {SPLIT_MAX} 字以内的片段"));
     }
     Ok(duibao_learn::split_text(&RuleSplitter, &text))
+}
+
+#[derive(Serialize)]
+pub(crate) struct AiStatus {
+    configured: bool,
+}
+
+#[tauri::command]
+pub(crate) async fn ai_status(state: State<'_, AppState>) -> CmdResult<AiStatus> {
+    Ok(AiStatus {
+        configured: state.ai.configured(),
+    })
+}
+
+/// 没配置 AI 时直接返回，连文章都不读。读文章时不持锁等 AI。
+async fn ask_ai(
+    state: &State<'_, AppState>,
+    purpose: Purpose,
+    id: u64,
+    article_id: i64,
+    text: String,
+) -> CmdResult<Outcome> {
+    if !state.ai.configured() {
+        return Ok(Outcome::NotConfigured);
+    }
+    let paragraphs: Vec<String> = library(state)?
+        .article(article_id)
+        .map_err(text_of)?
+        .article
+        .paragraphs
+        .into_iter()
+        .map(|p| p.text)
+        .collect();
+    let client = state.ai.clone();
+    // AI 可能要等很久，放到后台线程，不占界面
+    tauri::async_runtime::spawn_blocking(move || {
+        duibao_learn::ask(client.as_ref(), purpose, id, &text, &paragraphs)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// 只发选中的文字（后端核对它确实在这篇文章里），不发别的。
+#[tauri::command]
+pub(crate) async fn translate_selection(
+    state: State<'_, AppState>,
+    id: u64,
+    article_id: i64,
+    text: String,
+) -> CmdResult<Outcome> {
+    ask_ai(&state, Purpose::Translate, id, article_id, text).await
+}
+
+#[tauri::command]
+pub(crate) async fn explain_sentence(
+    state: State<'_, AppState>,
+    id: u64,
+    article_id: i64,
+    text: String,
+) -> CmdResult<Outcome> {
+    ask_ai(&state, Purpose::Explain, id, article_id, text).await
+}
+
+#[tauri::command]
+pub(crate) async fn cancel_ai(state: State<'_, AppState>, id: u64) -> CmdResult<()> {
+    state.ai.cancel(id);
+    Ok(())
 }
 
 #[cfg(test)]
