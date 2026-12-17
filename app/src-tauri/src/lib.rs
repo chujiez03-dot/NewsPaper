@@ -111,6 +111,10 @@ pub fn run() {
             annotate::save_annotation,
             annotate::delete_annotation,
             annotate::restore_annotation,
+            annotate::save_color,
+            annotate::delete_color,
+            annotate::list_tags,
+            annotate::open_link,
         ])
         .run(tauri::generate_context!())
         .expect("启动读报失败");

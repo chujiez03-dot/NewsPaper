@@ -9,11 +9,15 @@
     anchor,
     pick,
     copy,
+    note,
+    pen,
   }: {
     colors: Color[];
     anchor: Anchor;
     pick: (color: Color) => void;
     copy: () => void;
+    note: () => void;
+    pen: () => void;
   } = $props();
 </script>
 
@@ -33,6 +37,8 @@
       <span style={markCss(c, 55)}>{c.name}</span>
     </button>
   {/each}
+  <button onclick={note}>写笔记</button>
+  <button onclick={pen}>荧光笔</button>
   <button onclick={copy}>复制</button>
 </div>
 

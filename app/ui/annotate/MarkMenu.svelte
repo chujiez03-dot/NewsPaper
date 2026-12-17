@@ -10,6 +10,7 @@
     anchor,
     recolor,
     remove,
+    note,
     close,
   }: {
     marks: Mark[];
@@ -17,6 +18,7 @@
     anchor: Anchor;
     recolor: (mark: Mark, color: Color) => void;
     remove: (mark: Mark) => void;
+    note: (mark: Mark) => void;
     close: () => void;
   } = $props();
 </script>
@@ -28,12 +30,19 @@
         <span style={markCss(mark.color, 55)}>{mark.color.name}</span>
         <q lang="en">{mark.target.quote.slice(0, 60)}{mark.target.quote.length > 60 ? "…" : ""}</q>
       </p>
+      {#if mark.note_markdown || mark.tags.length}
+        <p class="note">
+          {mark.note_markdown?.slice(0, 80) ?? ""}
+          {#each mark.tags as tag (tag)} #{tag}{/each}
+        </p>
+      {/if}
       <div class="row">
         {#each colors as c (c.id)}
           <button aria-pressed={c.id === mark.color.id} onclick={() => recolor(mark, c)}>
             <span style={markCss(c, 55)}>{c.name}</span>
           </button>
         {/each}
+        <button onclick={() => note(mark)}>{mark.note_markdown ? "改笔记" : "写笔记"}</button>
         <button onclick={() => remove(mark)}>删除</button>
       </div>
     </section>
@@ -65,6 +74,10 @@
   }
   p {
     margin: 0 0 8px;
+  }
+  .note {
+    max-width: 36em;
+    overflow-wrap: anywhere;
   }
   q {
     margin-left: 8px;

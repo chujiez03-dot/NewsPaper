@@ -135,6 +135,44 @@ export const sameSpan = (a: Span, b: Span) =>
   a.end === b.end &&
   a.endOffset === b.endOffset;
 
+type Edge = [paragraph: number, offset: number];
+const before = (a: Edge, b: Edge) => a[0] - b[0] || a[1] - b[1];
+
+/**
+ * 和这段文字有重叠的标注（只是首尾相接不算），以及合在一起后的范围。
+ * 扩大后又碰到的也算进来，这样结果里不会再有叠着的。
+ */
+export function absorb<T extends { span: Span }>(span: Span, items: T[]): { span: Span; hit: T[] } {
+  let from: Edge = [span.start, span.startOffset];
+  let to: Edge = [span.end, span.endOffset];
+  const hit = new Set<T>();
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const item of items) {
+      const a: Edge = [item.span.start, item.span.startOffset];
+      const b: Edge = [item.span.end, item.span.endOffset];
+      if (hit.has(item) || before(a, to) >= 0 || before(from, b) >= 0) continue;
+      hit.add(item);
+      grew = true;
+      if (before(a, from) < 0) from = a;
+      if (before(b, to) > 0) to = b;
+    }
+  }
+  return {
+    span: { start: from[0], startOffset: from[1], end: to[0], endOffset: to[1] },
+    hit: items.filter((i) => hit.has(i)),
+  };
+}
+
+/** 对上号的范围重新生成标注位置。 */
+export function targetOf(paragraphs: Paragraph[], s: Span): RangeTarget | null {
+  const point = (i: number, offset: number): Point => ({
+    pid: paragraphs[i].id,
+    utf16: toUtf16(paragraphs[i].text, offset),
+  });
+  return makeTarget(paragraphs, point(s.start, s.startOffset), point(s.end, s.endOffset));
+}
+
 /** 盖住某个插入点的标注，短的在前（叠在一起时点到最里面那条）。 */
 export function hits<T extends { segments: Segment[] }>(items: T[], at: Point): T[] {
   const size = (t: T) => t.segments.reduce((n, s) => n + s.to - s.from, 0);

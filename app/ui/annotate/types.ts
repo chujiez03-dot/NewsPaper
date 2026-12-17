@@ -64,8 +64,15 @@ export interface Annotation {
 /** 划线标注 */
 export type Mark = Annotation & { target: RangeTarget; color: Color };
 
+/** 整篇或整期笔记 */
+export type Note = Annotation & { target: { scope: "article" | "issue" }; color: null };
+
+export const isMark = (a: Annotation): a is Mark => a.target.scope === "range";
+
 export interface ArticleAnnotations {
   own: Mark[];
-  /** 同一期里文章已经对不上号的标注 */
-  orphans: Mark[];
+  article_notes: Note[];
+  issue_notes: Note[];
+  /** 同一期里文章已经对不上号的划线和整篇笔记 */
+  orphans: (Mark | Note)[];
 }

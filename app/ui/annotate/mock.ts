@@ -4,15 +4,15 @@
 import { call as reader } from "../reader/mock.ts";
 import type { ArticleView } from "../reader/types.ts";
 import { makeTarget } from "./range.ts";
-import type { Color, Mark, RangeTarget } from "./types.ts";
+import type { Annotation, Color, Mark, RangeTarget } from "./types.ts";
 
-const colors: Color[] = [
+let colors: Color[] = [
   ["引文", "#7cc576", "highlight"],
   ["重点", "#f08080", "highlight"],
   ["例子", "#7fb2e5", "highlight"],
   ["疑问", "#f5d76e", "highlight"],
   ["数据", "#9b72c0", "underline"],
-  ["好句子", "#9e9e9e", "wavy"],
+  ["笔记", "#9e9e9e", "underline"],
 ].map(([name, hex, style], i) => ({
   id: i + 1,
   name,
@@ -21,7 +21,7 @@ const colors: Color[] = [
   hotkey: i + 1,
 }));
 
-let marks: { articleId: number; mark: Mark; orphan?: boolean }[] = [];
+let marks: { articleId: number; mark: Annotation; orphan?: boolean }[] = [];
 const seeded = new Set<number>();
 let lastLoaded = 0;
 
@@ -83,19 +83,49 @@ async function seed(articleId: number) {
 export async function call(command: string, args: Record<string, unknown>): Promise<unknown> {
   switch (command) {
     case "list_colors":
-      return colors;
+      return colors.map((c) => ({ ...c }));
+    case "save_color": {
+      const color = { ...(args.color as Color) };
+      if (!color.name.trim()) throw new Error("颜色名称要 1 到 12 个字");
+      if (!color.id && colors.length >= 9) throw new Error("最多 9 种颜色");
+      color.id ||= Math.max(...colors.map((c) => c.id)) + 1;
+      if (color.hotkey) {
+        colors = colors.map((c) => (c.hotkey === color.hotkey ? { ...c, hotkey: null } : c));
+      }
+      const found = colors.some((c) => c.id === color.id);
+      colors = found ? colors.map((c) => (c.id === color.id ? color : c)) : [...colors, color];
+      // 标注里带的颜色跟着变
+      marks = marks.map((m) =>
+        m.mark.color?.id === color.id ? { ...m, mark: { ...m.mark, color } } : m,
+      );
+      return color.id;
+    }
+    case "delete_color":
+      if (colors.length <= 1) throw new Error("至少要留一种颜色");
+      colors = colors.filter((c) => c.id !== args.id);
+      return;
+    case "list_tags":
+      return [...new Set(["示例标签", ...marks.flatMap((m) => m.mark.tags)])].sort();
+    case "open_link":
+      console.info("假数据：打开链接", args.url);
+      return;
     case "article_annotations": {
       const articleId = args.articleId as number;
       lastLoaded = articleId;
       await seed(articleId);
       const here = marks.filter((m) => m.articleId === articleId && !m.mark.deleted_at);
+      const found = here.filter((m) => !m.orphan).map((m) => m.mark);
       return {
-        own: here.filter((m) => !m.orphan).map((m) => m.mark),
+        own: found.filter((m) => m.target.scope === "range"),
+        article_notes: found.filter((m) => m.target.scope === "article"),
+        issue_notes: marks
+          .filter((m) => m.mark.target.scope === "issue" && !m.mark.deleted_at)
+          .map((m) => m.mark),
         orphans: here.filter((m) => m.orphan).map((m) => m.mark),
       };
     }
     case "save_annotation": {
-      const mark = args.annotation as Mark;
+      const mark = args.annotation as Annotation;
       const found = marks.find((m) => m.mark.id === mark.id);
       if (found) found.mark = mark;
       // 新标注总是记在刚打开的那一篇上

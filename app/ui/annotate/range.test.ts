@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Paragraph } from "../reader/types.ts";
 import { codePointLength, slice, toCodePoint, toUtf16 } from "./offsets.ts";
-import { colorForKey, hits, makeTarget, resolve, sameSpan, segments } from "./range.ts";
+import {
+  absorb,
+  colorForKey,
+  hits,
+  makeTarget,
+  resolve,
+  sameSpan,
+  segments,
+  targetOf,
+} from "./range.ts";
 
 const paragraphs = (...texts: string[]): Paragraph[] =>
   texts.map((text, i) => ({ id: `p${i + 1}`, kind: "body", text }));
@@ -100,4 +109,35 @@ test("数字键找颜色", () => {
   assert.equal(colorForKey(colors, "2")?.id, 7);
   assert.equal(colorForKey(colors, "1"), undefined);
   assert.equal(colorForKey(colors, "a"), undefined);
+});
+
+test("重叠的标注合成一段，首尾相接不算重叠", () => {
+  const ps = paragraphs("The 🌊 quiet ferry left early.", "It came back late.");
+  const span = (start: number, startOffset: number, end: number, endOffset: number) => ({
+    start,
+    startOffset,
+    end,
+    endOffset,
+  });
+  const items = [
+    { id: "a", span: span(0, 0, 0, 11) },
+    { id: "b", span: span(0, 8, 0, 17) },
+    { id: "c", span: span(1, 0, 1, 7) },
+  ];
+  const ids = (s: ReturnType<typeof span>) => absorb(s, items).hit.map((i) => i.id);
+
+  // 完全落在里面：范围不变
+  assert.deepEqual(absorb(span(1, 3, 1, 5), items), { span: items[2].span, hit: [items[2]] });
+  // 只碰到 b，扩大后带上 a
+  const chain = absorb(span(0, 14, 0, 22), items);
+  assert.deepEqual(chain.hit.map((i) => i.id), ["a", "b"]);
+  assert.deepEqual(chain.span, span(0, 0, 0, 22));
+  // 跨段
+  assert.deepEqual(ids(span(0, 20, 1, 2)), ["c"]);
+  assert.deepEqual(ids(span(0, 17, 0, 22)), []);
+  assert.deepEqual(ids(span(1, 7, 1, 12)), []);
+
+  const t = targetOf(ps, chain.span)!;
+  assert.equal(t.quote, "The 🌊 quiet ferry left");
+  assert.deepEqual(resolve(t, ps), chain.span);
 });

@@ -2,7 +2,7 @@
 
 use crate::AppState;
 use crate::commands::{library, text};
-use duibao_contracts::annotation::{Annotation, Color, Target};
+use duibao_contracts::annotation::{Annotation, Color, MarkStyle, Target};
 use duibao_library::{AnnotationFilter, Library};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -13,6 +13,10 @@ type CmdResult<T> = Result<T, String>;
 #[derive(Debug, Default, Serialize)]
 pub(crate) struct ArticleAnnotations {
     own: Vec<Annotation>,
+    /// 整篇笔记
+    article_notes: Vec<Annotation>,
+    /// 整期笔记
+    issue_notes: Vec<Annotation>,
     /// 同一期里文章已经对不上号的（重新识别后文章没了或改了名），不能丢掉
     orphans: Vec<Annotation>,
 }
@@ -36,12 +40,19 @@ pub(crate) fn of_article(lib: &Library, article_id: i64) -> CmdResult<ArticleAnn
     // 同一个 slug 只查一次
     let mut exists: HashMap<String, bool> = HashMap::new();
     for a in lib.annotations(&filter).map_err(text)? {
-        if a.source.paper != paper || !matches!(a.target, Target::Range { .. }) {
+        if a.source.paper != paper {
+            continue;
+        }
+        if matches!(a.target, Target::Issue) {
+            out.issue_notes.push(a);
             continue;
         }
         let slug = slug_of(&a).unwrap_or_default().to_string();
         if slug == record.article.slug {
-            out.own.push(a);
+            match a.target {
+                Target::Article => out.article_notes.push(a),
+                _ => out.own.push(a),
+            }
             continue;
         }
         let found = match exists.get(&slug) {
@@ -59,9 +70,96 @@ pub(crate) fn of_article(lib: &Library, article_id: i64) -> CmdResult<ArticleAnn
     Ok(out)
 }
 
+/// 名称非空且不超过 12 个字，色值只认 `#rrggbb`（它会进样式表）。
+fn checked(mut color: Color) -> CmdResult<Color> {
+    color.name = color.name.trim().to_string();
+    if color.name.is_empty() || color.name.chars().count() > 12 {
+        return Err("颜色名称要 1 到 12 个字".into());
+    }
+    let hex = color.hex.strip_prefix('#').unwrap_or_default();
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("色值格式不对".into());
+    }
+    Ok(color)
+}
+
+fn put_color(lib: &mut Library, color: Color) -> CmdResult<i64> {
+    lib.save_color(&checked(color)?).map_err(text)
+}
+
+/// 至少留一种，否则没法划线。
+fn drop_color(lib: &Library, id: i64) -> CmdResult<()> {
+    let colors = lib.colors().map_err(text)?;
+    if colors.len() <= 1 && colors.iter().any(|c| c.id == id) {
+        return Err("至少要留一种颜色".into());
+    }
+    lib.delete_color(id).map_err(text)
+}
+
+fn tag_list(lib: &Library) -> CmdResult<Vec<String>> {
+    Ok(lib
+        .tags()
+        .map_err(text)?
+        .into_iter()
+        .map(|t| t.name)
+        .collect())
+}
+
+/// 笔记里的链接只放行 http 和 https。
+fn web_link(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    (lower.starts_with("http://") || lower.starts_with("https://"))
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+/// 建库时自带的「好句子」换成「笔记」（写笔记默认用它）。只做一次；用户改过的不动。
+fn adopt_note_color(lib: &mut Library) -> CmdResult<()> {
+    const DONE: &str = "annotate.note_color";
+    if lib.setting(DONE).map_err(text)?.is_some() {
+        return Ok(());
+    }
+    let colors = lib.colors().map_err(text)?;
+    let taken = colors.iter().any(|c| c.name == "笔记");
+    let old = colors
+        .into_iter()
+        .find(|c| c.name == "好句子" && c.hex == "#9e9e9e" && c.style == MarkStyle::Wavy);
+    if let Some(mut color) = old.filter(|_| !taken) {
+        color.name = "笔记".into();
+        color.style = MarkStyle::Underline;
+        lib.save_color(&color).map_err(text)?;
+    }
+    lib.set_setting(DONE, &true.into()).map_err(text)
+}
+
+#[tauri::command]
+pub(crate) async fn save_color(state: State<'_, AppState>, color: Color) -> CmdResult<i64> {
+    put_color(&mut *library(&state)?, color)
+}
+
+#[tauri::command]
+pub(crate) async fn delete_color(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    drop_color(&*library(&state)?, id)
+}
+
+#[tauri::command]
+pub(crate) async fn list_tags(state: State<'_, AppState>) -> CmdResult<Vec<String>> {
+    tag_list(&*library(&state)?)
+}
+
+/// 用系统浏览器打开。插件只在这里调用，不向界面开放它的权限。
+#[tauri::command]
+pub(crate) async fn open_link(url: String) -> CmdResult<()> {
+    if !web_link(&url) {
+        return Err("只能打开 http 或 https 链接".into());
+    }
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| format!("打不开链接：{e}"))
+}
+
 #[tauri::command]
 pub(crate) async fn list_colors(state: State<'_, AppState>) -> CmdResult<Vec<Color>> {
-    library(&state)?.colors().map_err(text)
+    let mut lib = library(&state)?;
+    adopt_note_color(&mut lib)?;
+    lib.colors().map_err(text)
 }
 
 #[tauri::command]
@@ -212,6 +310,107 @@ mod tests {
                 offset: TEXT.chars().position(|c| c == '🌊').unwrap() as u32,
             }
         );
+    }
+
+    fn note(id: &str, scope: &str, slug: Option<&str>, tags: &[&str]) -> Annotation {
+        let mut value = serde_json::to_value(mark(id, "x")).unwrap();
+        value["target"] = serde_json::json!({ "scope": scope });
+        value["color"] = serde_json::Value::Null;
+        value["note_markdown"] = "**made up** note".into();
+        value["tags"] = serde_json::json!(tags);
+        value["source"]["article_slug"] = serde_json::json!(slug);
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn article_and_issue_notes_with_tags() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = Library::open(dir.path().join("库")).unwrap();
+        let (issue, first, second) = two_articles(dir.path(), &mut lib);
+        lib.save_annotation(&note("n", "article", Some("A1-first"), &["潮汐", "Tide"]))
+            .unwrap();
+        lib.save_annotation(&note("w", "issue", None, &[])).unwrap();
+        lib.save_annotation(&note("o", "article", Some("A1-gone"), &[]))
+            .unwrap();
+
+        let one = of_article(&lib, first).unwrap();
+        assert_eq!(ids(&one.article_notes), ["n"]);
+        assert_eq!(ids(&one.issue_notes), ["w"]);
+        assert_eq!(ids(&one.orphans), ["o"]);
+        assert!(one.own.is_empty());
+        assert_eq!(one.article_notes[0].tags, ["Tide", "潮汐"]);
+        assert_eq!(tag_list(&lib).unwrap(), ["Tide", "潮汐"]);
+        let two = of_article(&lib, second).unwrap();
+        assert!(two.article_notes.is_empty());
+        assert_eq!(ids(&two.issue_notes), ["w"]);
+
+        lib.delete_issue(issue).unwrap();
+        let (_, again, _) = two_articles(dir.path(), &mut lib);
+        let back = of_article(&lib, again).unwrap();
+        assert_eq!(ids(&back.article_notes), ["n"]);
+        assert_eq!(ids(&back.issue_notes), ["w"]);
+    }
+
+    #[test]
+    fn colors_are_checked_and_limited() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = Library::open(dir.path().join("库")).unwrap();
+        let new = |name: &str, hex: &str| {
+            serde_json::from_value::<Color>(serde_json::json!({
+                "id": 0, "name": name, "hex": hex, "style": "wavy", "hotkey": 1
+            }))
+            .unwrap()
+        };
+        assert!(put_color(&mut lib, new("  ", "#112233")).is_err());
+        assert!(put_color(&mut lib, new("甲", "red;x:y")).is_err());
+        let id = put_color(&mut lib, new(" 甲 ", "#112233")).unwrap();
+        let colors = lib.colors().unwrap();
+        let added = colors.iter().find(|c| c.id == id).unwrap();
+        assert_eq!((added.name.as_str(), added.hotkey), ("甲", Some(1)));
+        // 快捷键从原来的颜色上挪走了
+        assert_eq!(colors.iter().filter(|c| c.hotkey == Some(1)).count(), 1);
+        put_color(&mut lib, new("乙", "#112233")).unwrap();
+        put_color(&mut lib, new("丙", "#112233")).unwrap();
+        assert!(put_color(&mut lib, new("丁", "#112233")).is_err());
+
+        let all = lib.colors().unwrap();
+        for c in &all[1..] {
+            drop_color(&lib, c.id).unwrap();
+        }
+        assert!(drop_color(&lib, all[0].id).is_err());
+    }
+
+    #[test]
+    fn note_color_replaces_the_default_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = Library::open(dir.path().join("库")).unwrap();
+        adopt_note_color(&mut lib).unwrap();
+        let mut colors = lib.colors().unwrap();
+        assert!(colors.iter().all(|c| c.name != "好句子"));
+        let mut note = colors.pop().unwrap();
+        assert_eq!((note.name.as_str(), note.hotkey), ("笔记", Some(6)));
+        assert_eq!(note.style, MarkStyle::Underline);
+        // 之后用户改回原样，不再动它
+        note.name = "好句子".into();
+        note.style = MarkStyle::Wavy;
+        lib.save_color(&note).unwrap();
+        adopt_note_color(&mut lib).unwrap();
+        assert!(lib.colors().unwrap().iter().any(|c| c.name == "好句子"));
+    }
+
+    #[test]
+    fn only_web_links_open() {
+        assert!(web_link("https://example.com/a?b=1&c=2"));
+        assert!(web_link("HTTP://example.com"));
+        for bad in [
+            "file:///C:/Windows",
+            "javascript:alert(1)",
+            "example.com",
+            "https://a b",
+            " https://example.com",
+        ] {
+            assert!(!web_link(bad), "{bad}");
+        }
     }
 
     #[test]
