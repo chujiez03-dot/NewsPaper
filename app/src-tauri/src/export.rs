@@ -12,9 +12,23 @@ type CmdResult<T> = Result<T, String>;
 const KEY: &str = "export.folder";
 
 const CALLOUT_KEY: &str = "export.callout";
+/// 最近一次成功完整导出的开始时间（RFC 3339），删除一期前用来判断笔记是否已导出。
+const LAST_KEY: &str = "export.last_at";
+
+pub(crate) fn last_export_at(lib: &duibao_library::Library) -> CmdResult<Option<String>> {
+    Ok(lib
+        .setting(LAST_KEY)
+        .map_err(text)?
+        .and_then(|v| v.as_str().map(str::to_string)))
+}
+
+/// 记下一次成功的导出。记不上不影响导出本身，只是之后会多问一次。
+pub(crate) fn record_export(lib: &duibao_library::Library, at: &str) {
+    let _ = lib.set_setting(LAST_KEY, &serde_json::Value::String(at.to_string()));
+}
 
 /// 默认关：没设置过就是 false。
-fn callout_on(lib: &duibao_library::Library) -> CmdResult<bool> {
+pub(crate) fn callout_on(lib: &duibao_library::Library) -> CmdResult<bool> {
     Ok(lib
         .setting(CALLOUT_KEY)
         .map_err(text)?
@@ -127,7 +141,7 @@ pub(crate) async fn export_summary(
     .map_err(|e| e.to_string())?
 }
 
-fn now() -> CmdResult<String> {
+pub(crate) fn now() -> CmdResult<String> {
     time::OffsetDateTime::now_utc()
         .replace_nanosecond(0)
         .map_err(|e| e.to_string())?
@@ -143,8 +157,11 @@ pub(crate) fn export_everything(app: &AppHandle) -> CmdResult<Report> {
         let lib = lock(mutex);
         let folder = saved_folder(&lib)?;
         let opts = duibao_export::Options { callout: callout_on(&lib)? };
-        duibao_export::export_notes_opts(&lib, folder.as_deref(), &now()?, opts)
-            .map_err(|e| e.to_string())
+        let at = now()?;
+        let report = duibao_export::export_notes_opts(&lib, folder.as_deref(), &at, opts)
+            .map_err(|e| e.to_string())?;
+        record_export(&lib, &at);
+        Ok(report)
     })
 }
 

@@ -3,10 +3,12 @@
 mod about;
 mod annotate;
 mod commands;
+mod delete;
 mod export;
 mod export_auto;
 mod import;
 mod learn;
+mod maintenance;
 mod overview;
 mod region;
 
@@ -117,6 +119,7 @@ pub fn run() {
                 ai: Arc::new(NoAi),
             });
             export_auto::init(app.handle());
+            maintenance::start(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -138,6 +141,8 @@ pub fn run() {
             commands::save_progress,
             commands::last_read,
             commands::import_pdfs,
+            delete::issue_delete_info,
+            delete::delete_issue,
             annotate::list_colors,
             annotate::article_annotations,
             annotate::save_annotation,
