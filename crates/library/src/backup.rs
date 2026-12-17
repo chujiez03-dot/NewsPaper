@@ -1,6 +1,6 @@
 //! 每周备份：library.db 和笔记打成一个 zip，保留最近 8 份。
 
-use crate::{Library, Result};
+use crate::{Error, Library, Result};
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -43,12 +43,17 @@ fn add_dir(
     dir: &Path,
     name: &str,
     options: SimpleFileOptions,
+    skip: &Path,
 ) -> Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
+        // 备份输出目录不打进备份（即使以某种方式出现在笔记文件夹里）
+        if fs::canonicalize(entry.path()).is_ok_and(|p| p == skip) {
+            continue;
+        }
         let child = format!("{name}/{}", entry.file_name().to_string_lossy());
         if entry.file_type()?.is_dir() {
-            add_dir(zip, &entry.path(), &child, options)?;
+            add_dir(zip, &entry.path(), &child, options, skip)?;
         } else if entry.file_type()?.is_file() {
             zip.start_file(child, options)?;
             io::copy(&mut File::open(entry.path())?, zip)?;
@@ -57,10 +62,40 @@ fn add_dir(
     Ok(())
 }
 
+/// 核对用户指定的笔记文件夹：必须能访问，且不能包含资料库根目录或备份输出目录，
+/// 也不能在备份输出目录里面。返回备份输出目录的实际路径。
+fn check_notes(notes: &Path, root: &Path) -> Result<PathBuf> {
+    let unusable =
+        |e: io::Error| Error::Invalid(format!("笔记文件夹不可用（{}）：{e}", notes.display()));
+    let actual = fs::canonicalize(notes).map_err(unusable)?;
+    if !actual.is_dir() {
+        return Err(Error::Invalid(format!(
+            "笔记路径不是文件夹：{}",
+            notes.display()
+        )));
+    }
+    let root = fs::canonicalize(root)?;
+    let backups = root.join(DIR);
+    if root.starts_with(&actual) || actual.starts_with(&backups) {
+        return Err(Error::Invalid(format!(
+            "笔记文件夹不能包含资料库或备份文件夹，也不能在备份文件夹里：{}",
+            notes.display()
+        )));
+    }
+    Ok(backups)
+}
+
 impl Library {
-    fn write_backup(&self, notes: &Path, now: OffsetDateTime) -> Result<PathBuf> {
+    fn write_backup(&self, notes: Option<&Path>, now: OffsetDateTime) -> Result<PathBuf> {
+        // 先核对，再写任何文件：核对不过不能留下半成品，也不能淘汰旧备份
+        let default = self.root.join("笔记");
+        fs::create_dir_all(self.root.join(DIR))?;
+        let skip = match notes {
+            Some(notes) => check_notes(notes, &self.root)?,
+            None => fs::canonicalize(self.root.join(DIR))?,
+        };
+        let (notes, explicit) = (notes.unwrap_or(&default), notes.is_some());
         let dir = self.root.join(DIR);
-        fs::create_dir_all(&dir)?;
         let stamp = now.format(stamp_format()).expect("时间格式");
         let target = dir.join(format!("{PREFIX}{stamp}.zip"));
         let snapshot = dir.join("library.db.tmp");
@@ -74,8 +109,8 @@ impl Library {
         let options = SimpleFileOptions::default();
         zip.start_file("library.db", options)?;
         io::copy(&mut File::open(&snapshot)?, &mut zip)?;
-        if notes.is_dir() {
-            add_dir(&mut zip, notes, "笔记", options)?;
+        if explicit || notes.is_dir() {
+            add_dir(&mut zip, notes, "笔记", options, &skip)?;
         }
         zip.finish()?;
         fs::remove_file(&snapshot)?;
@@ -90,8 +125,7 @@ impl Library {
 
     /// 立即备份。`notes_dir` 是笔记文件夹（可能在 Obsidian 库里）；None 用库内的 `笔记/`。
     pub fn backup_now(&self, notes_dir: Option<&Path>) -> Result<PathBuf> {
-        let default = self.root.join("笔记");
-        self.write_backup(notes_dir.unwrap_or(&default), OffsetDateTime::now_utc())
+        self.write_backup(notes_dir, OffsetDateTime::now_utc())
     }
 
     /// 距上次备份满 7 天（或从没备份过）才备份。
