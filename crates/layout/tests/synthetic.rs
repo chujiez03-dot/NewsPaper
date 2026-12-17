@@ -502,3 +502,20 @@ fn body_evidence_precedes_title_overlap_in_a_tie_on_pages() {
         assert_eq!(matched.title, expected);
     }
 }
+
+#[test]
+fn quoted_pull_quote_under_a_headline_is_not_a_headline() {
+    let [left, middle, right] = COLUMNS;
+    let quote = "‘A Sign of Trouble at the Harbor’";
+    let mut lines = vec![
+        line("Harbor Plans Stir a Fight", left, 80.0, 600.0, "EscrowBanner-Roman", 24.0),
+        line(quote, middle, 200.0, WIDTH, "Display-Bold", 12.6),
+    ];
+    lines.extend(column(&filler("harbor", 14), left, 130.0));
+    lines.extend(column(&filler("route", 8), middle, 216.0));
+    lines.extend(column(&filler("quay", 14), right, 130.0));
+    let out = run(&[page(0, "X1", lines)]);
+    assert_eq!(out.articles.len(), 1);
+    assert_eq!(out.articles[0].title, "Harbor Plans Stir a Fight");
+    assert!(out.articles[0].paragraphs.iter().all(|p| p.text != quote));
+}

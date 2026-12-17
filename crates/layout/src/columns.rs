@@ -144,6 +144,18 @@ fn under(bx: &Bx, below: &Bx, max: f32) -> bool {
     (-4.0..=max).contains(&(below.y0 - bx.y1)) && bx.x_overlap(below) > 8.0
 }
 
+/// 整块用引号括起来、又排在某个大标题下面的中号粗体，是文章里的引语框，不是标题。
+fn quote_under_head(heads: &[Head], words: &[&str], bx: &Bx) -> bool {
+    const OPEN: [char; 4] = ['\u{2018}', '\u{201c}', '\'', '"'];
+    const CLOSE: [char; 4] = ['\u{2019}', '\u{201d}', '\'', '"'];
+    let quoted = words.first().is_some_and(|w| w.starts_with(OPEN))
+        && words.last().is_some_and(|w| w.ends_with(CLOSE));
+    quoted
+        && heads
+            .iter()
+            .any(|h| h.bx.y1 <= bx.y0 + 4.0 && h.bx.x_overlap(bx) > bx.w() * 0.9)
+}
+
 /// 在分栏前把绕着下沉首字排的行还原到栏左沿。只接到紧邻首字的第一行，跳过电头。
 fn join_drop_caps(lines: &mut [Line], roles: &[Role], text: &[usize]) {
     for (i, role) in roles.iter().enumerate() {
@@ -348,6 +360,7 @@ pub(crate) fn layout(
         } else if bold(&first.font)
             && !name_like
             && !cited
+            && !quote_under_head(&heads, &words, &bx)
             && first.size >= kind.size * HEADLINE
             && !(first.size < small && in_column(&bx))
             && b.iter()
@@ -364,6 +377,7 @@ pub(crate) fn layout(
                 span: (0.0, page.width_pt),
             });
         } else if body_below
+            && !(quote_under_head(&heads, &words, &bx) && !in_column(&bx))
             && b.len() <= 2
             && (name_like || bold(&first.font))
             && b.iter()
