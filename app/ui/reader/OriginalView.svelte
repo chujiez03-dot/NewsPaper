@@ -7,6 +7,7 @@
     clampScale,
     hitTest,
     PX_PER_PT,
+    OCR_WARNING,
     regionNotice,
     SCALE,
     scrollAfterZoom,
@@ -101,7 +102,12 @@
   /** 正在拖的框，屏幕坐标 */
   let band = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   /** 取字弹窗：null = 没开；text 为 null 表示还在取 */
-  let grabbed = $state<{ text: string | null; notice: string | null; copied: boolean } | null>(null);
+  let grabbed = $state<{
+    text: string | null;
+    notice: string | null;
+    ocr: boolean;
+    copied: boolean;
+  } | null>(null);
   let grabSeq = 0;
 
   const bandStyle = $derived.by(() => {
@@ -127,20 +133,20 @@
     if (!rect) return; // 手滑，留在框选状态
     picking = false;
     const mine = ++grabSeq;
-    grabbed = { text: null, notice: null, copied: false };
+    grabbed = { text: null, notice: null, ocr: false, copied: false };
     // 序号取完整页面列表里的位置（含被隐藏的广告页），和导入时一致
     const ordinal = view.toc.pages.findIndex((p) => p.label === page.label);
     try {
       const got = await extractRegionText(view.toc.issue.id, ordinal, rect);
       if (mine !== grabSeq || !grabbed) return;
       const notice = regionNotice(got.kind);
-      grabbed = { text: notice ? null : got.text, notice, copied: false };
+      grabbed = { text: notice ? null : got.text, notice, ocr: got.source === "ocr", copied: false };
       await tick();
       const overlay = document.querySelector<HTMLElement>(".overlay");
       if (overlay) focusFirst(overlay);
     } catch (e) {
       if (mine !== grabSeq || !grabbed) return;
-      grabbed = { text: null, notice: typeof e === "string" ? e : "取字没有成功，请再试一次", copied: false };
+      grabbed = { text: null, notice: typeof e === "string" ? e : "取字没有成功，请再试一次", ocr: false, copied: false };
     }
   }
 
@@ -327,6 +333,7 @@
     <div class="overlay" role="dialog" aria-label="框选取字" use:focusFirst>
       <div class="box">
         {#if grabbed.text !== null}
+          {#if grabbed.ocr}<p class="warn">{OCR_WARNING}</p>{/if}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <div class="grabbed" tabindex="0">{grabbed.text}</div>
         {:else}
@@ -413,6 +420,10 @@
     white-space: pre-wrap;
     line-height: 1.5;
     user-select: text;
+  }
+  .warn {
+    margin: 0;
+    color: var(--warn);
   }
   .notice {
     margin: 0;

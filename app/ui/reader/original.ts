@@ -1,6 +1,6 @@
 // 原版对照的纯计算：坐标换算、点击命中、缩放。
 
-import type { ArticleRegions, SourceRegion } from "./types.ts";
+import type { ArticleRegions, RegionKind, SourceRegion } from "./types.ts";
 
 /** 页面图是 150 dpi（importer 的 PAGE_DPI），坐标是 pt（1/72 英寸）。 */
 export const PX_PER_PT = 150 / 72;
@@ -104,7 +104,13 @@ export function selectionRect(
 }
 
 /** 取不到文字时弹窗里说的话；取到了返回 null。 */
-export function regionNotice(kind: "text" | "empty" | "garbled"): string | null {
-  // 第二阶段接上 OCR 后，这里改成「正在识别图片里的文字」或 OCR 的结果
-  return kind === "text" ? null : "这个区域没有可取的文字，可能是图片";
+export function regionNotice(kind: RegionKind): string | null {
+  if (kind === "text") return null;
+  if (kind === "ocr_unavailable") {
+    return "这个区域是图片，需要文字识别，但这台电脑没有安装英文识别。请在 Windows 设置的「时间和语言 → 语言和区域」里添加「英语」语言包，再试一次。";
+  }
+  return "这个区域没有可取的文字，可能是图片";
 }
+
+/** 识别结果的提醒；PDF 自带文字不需要。 */
+export const OCR_WARNING = "以下文字由文字识别得到，可能有错字，请核对。";

@@ -79,4 +79,7 @@ test("取不到文字时给人话", () => {
   assert.equal(regionNotice("text"), null);
   assert.equal(regionNotice("empty"), "这个区域没有可取的文字，可能是图片");
   assert.equal(regionNotice("garbled"), "这个区域没有可取的文字，可能是图片");
+  const none = regionNotice("ocr_unavailable")!;
+  assert.match(none, /英语/);
+  assert.doesNotMatch(none, /Error|panic|0x/i);
 });

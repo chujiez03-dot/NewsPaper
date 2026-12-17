@@ -5,7 +5,7 @@
 - 从头版报头读日期、卷号、期号，读不出时用文件名兜底；周末版按周六日期。
 - 页面分类（新闻 / 数据 / 广告 / 其他）、两倍宽跨页拆成左右两页、乱码检测、Windows OCR 兜底。
 - 生成缩略图（约 300 px 宽）和约 150 dpi 的 WebP 页面图；提供按区域高清渲染（裁图、放大用）。
-- 框选取字（只读）：按页面坐标取框内文字层文字并整理，读完立即释放，不写文件、不影响导入结果。
+- 框选取字（只读）：按页面坐标取框内文字层文字并整理；框内没有文字或乱码时才用 Windows OCR 识别框内图像。读完立即释放，不写文件、不影响导入结果。
 
 ## 输入 → 输出
 PDF 路径 + 输出文件夹 → 每页一个 `PageDocument`（page.schema.json）、页面图片、期号信息；带进度回调。
@@ -27,8 +27,10 @@ let bytes = bitmap.to_webp(80.0)?;                  // Bitmap 为 RGBA8
 // 框选取字：ordinal 是页面在本期列表里的序号（跨页算左右两页）
 let (index, half) = importer.locate_page(pdf, ordinal)?.unwrap();
 let got = importer.text_in_region(pdf, index, half, rect)?;   // rect 单位 pt，跨页时相对半页
-// got.kind: Text / Empty（没有文字层文字）/ Garbled；got.text 已整理：
-// 同段换行接空格、行尾断词合回（后接小写时）、大行距或换栏留空行；斜排文字不取
+// got.kind: Text / Empty / Garbled / OcrUnavailable（要 OCR 但系统用不了）；got.source: TextLayer / Ocr
+// got.text 已整理：
+// 同段换行接空格、行尾断词合回（后接小写时）、大行距或换栏留空行；斜排文字不取。
+// OCR 只渲染框内一小块（边长受 OCR 上限约束），空白处不识别，位图用完即丢
 ```
 
 ## 准备与测试

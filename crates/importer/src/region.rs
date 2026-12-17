@@ -1,7 +1,8 @@
-//! 框选取字：只读文字层，取框内字符并整理成可复制的文字。不写任何文件，不改导入结果。
+//! 框选取字：先取文字层，框内没有文字或乱码时才用 Windows OCR 识别框内图像。
+//! 不写任何文件，不改导入结果。
 
 use crate::pdf::{self, Glyph};
-use crate::{Result, classify, spread, text};
+use crate::{Bitmap, OCR_DPI, Result, classify, ocr, spread, text};
 use duibao_contracts::common::Rect;
 use duibao_contracts::page::{SpreadHalf, TextLine};
 use pdfium_render::prelude::*;
@@ -11,16 +12,26 @@ use pdfium_render::prelude::*;
 pub enum RegionTextKind {
     /// 取到了文字。
     Text,
-    /// 框内没有文字层文字（空白、图片、被忽略的斜排水印）。
+    /// 没有可取的文字（空白、图片里也没认出字）。
     Empty,
-    /// 有文字但明显是乱码。
+    /// 有文字但明显是乱码，OCR 也没救回来。
     Garbled,
+    /// 需要 OCR，但这台电脑用不了（没装英文识别语言等）。
+    OcrUnavailable,
+}
+
+/// 文字从哪来；OCR 的结果可能有错字，界面要提醒。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegionSource {
+    TextLayer,
+    Ocr,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegionText {
     pub text: String,
     pub kind: RegionTextKind,
+    pub source: RegionSource,
 }
 
 /// 第 `ordinal` 个页面（跨页算两页）在 PDF 里的位置，和导入时的拆分规则一致。
@@ -83,10 +94,64 @@ pub(crate) fn extract(
             picked.push(g.clone());
         }
     }
-    Ok(classify_text(tidy(&text::lines(&picked))))
+    let layer = classify_text(tidy(&text::lines(&picked)), RegionSource::TextLayer);
+    if layer.kind == RegionTextKind::Text {
+        return Ok(layer);
+    }
+    ocr_fallback(&page, half, rect, layer)
 }
 
-fn classify_text(text: String) -> RegionText {
+/// OCR 要求的最小边（像素），太小的框先放大再识别。
+const MIN_OCR_PX: f32 = 48.0;
+
+/// 文字层没有可用的字：把框内渲染成图交给 OCR。位图用完即丢。
+fn ocr_fallback(
+    page: &PdfPage,
+    half: Option<SpreadHalf>,
+    rect: Rect,
+    layer: RegionText,
+) -> Result<RegionText> {
+    let offset = match half {
+        Some(SpreadHalf::Right) => page.width().value / 2.0,
+        _ => 0.0,
+    };
+    let region = Rect {
+        x: rect.x + offset,
+        ..rect
+    };
+    let (longest, shortest) = (
+        region.width.max(region.height).max(1.0),
+        region.width.min(region.height).max(1.0),
+    );
+    let scale = (OCR_DPI / 72.0)
+        .max(MIN_OCR_PX / shortest)
+        .min(ocr::max_dimension() as f32 / longest);
+    let bitmap = pdf::render(page, region, scale)?;
+    // 空白处不必识别，也不能因此提示「没装识别语言」
+    if is_blank(&bitmap) {
+        return Ok(layer);
+    }
+    Ok(match ocr::recognize(&bitmap, scale) {
+        Some(lines) => classify_text(tidy(&lines), RegionSource::Ocr),
+        None => RegionText {
+            text: String::new(),
+            kind: RegionTextKind::OcrUnavailable,
+            source: RegionSource::Ocr,
+        },
+    })
+}
+
+/// 几乎没有深色像素（页面空白或只有极淡的底纹）。
+fn is_blank(bitmap: &Bitmap) -> bool {
+    let dark = bitmap
+        .rgba
+        .chunks_exact(4)
+        .filter(|p| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]) < 600)
+        .count();
+    dark < (bitmap.rgba.len() / 4 / 5000).max(4)
+}
+
+fn classify_text(text: String, source: RegionSource) -> RegionText {
     let kind = if text.trim().is_empty() {
         RegionTextKind::Empty
     } else if looks_garbled(&text) {
@@ -94,7 +159,7 @@ fn classify_text(text: String) -> RegionText {
     } else {
         RegionTextKind::Text
     };
-    RegionText { text, kind }
+    RegionText { text, kind, source }
 }
 
 /// 整页的乱码判断要求 50 个字以上；框选的文字常常很短，补一条坏字符比例。
@@ -213,9 +278,9 @@ mod tests {
 
     #[test]
     fn empty_and_garbled_are_told_apart() {
-        assert_eq!(classify_text(String::new()).kind, RegionTextKind::Empty);
-        assert_eq!(classify_text("  \n ".into()).kind, RegionTextKind::Empty);
-        assert_eq!(classify_text("\u{fffd}\u{fffd}a".into()).kind, RegionTextKind::Garbled);
-        assert_eq!(classify_text("Plain words.".into()).kind, RegionTextKind::Text);
+        assert_eq!(classify_text(String::new(), RegionSource::TextLayer).kind, RegionTextKind::Empty);
+        assert_eq!(classify_text("  \n ".into(), RegionSource::TextLayer).kind, RegionTextKind::Empty);
+        assert_eq!(classify_text("\u{fffd}\u{fffd}a".into(), RegionSource::TextLayer).kind, RegionTextKind::Garbled);
+        assert_eq!(classify_text("Plain words.".into(), RegionSource::TextLayer).kind, RegionTextKind::Text);
     }
 }

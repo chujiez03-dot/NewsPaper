@@ -4,7 +4,7 @@ use crate::AppState;
 use crate::commands::{library, text};
 use crate::import::NO_PDFIUM;
 use duibao_contracts::common::Rect;
-use duibao_importer::{Importer, RegionTextKind};
+use duibao_importer::{Importer, RegionSource, RegionTextKind};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
@@ -14,8 +14,10 @@ const ORIGINAL_PDF: &str = "原版.pdf";
 #[derive(Debug, Serialize)]
 pub(crate) struct RegionTextView {
     text: String,
-    /// "text" | "empty" | "garbled"
+    /// "text" | "empty" | "garbled" | "ocr_unavailable"
     kind: &'static str,
+    /// "layer"（PDF 文字层）| "ocr"（Windows 文字识别，可能有错字）
+    source: &'static str,
 }
 
 /// `page_index`：本期页面列表里的序号（`toc.pages` 的下标，跨页算左右两页）。
@@ -68,6 +70,11 @@ fn read(
             RegionTextKind::Text => "text",
             RegionTextKind::Empty => "empty",
             RegionTextKind::Garbled => "garbled",
+            RegionTextKind::OcrUnavailable => "ocr_unavailable",
+        },
+        source: match got.source {
+            RegionSource::TextLayer => "layer",
+            RegionSource::Ocr => "ocr",
         },
     })
 }

@@ -143,8 +143,11 @@ export interface ImportOutcome {
   message: string | null;
 }
 
-/** 框选取字的结果。`kind` 不是 "text" 时 `text` 为空或是乱码，界面只显示提示。 */
+/** 框选取字的结果。`kind` 不是 "text" 时 `text` 为空，界面只显示提示。`source` 为 "ocr" 时可能有错字。 */
 export interface RegionText {
   text: string;
-  kind: "text" | "empty" | "garbled";
+  kind: RegionKind;
+  source: "layer" | "ocr";
 }
+
+export type RegionKind = "text" | "empty" | "garbled" | "ocr_unavailable";

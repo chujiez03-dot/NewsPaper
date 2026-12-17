@@ -10,7 +10,7 @@ mod spread;
 mod text;
 
 pub use issue_info::IssueInfo;
-pub use region::{RegionText, RegionTextKind};
+pub use region::{RegionSource, RegionText, RegionTextKind};
 
 use duibao_contracts::SCHEMA_VERSION;
 use duibao_contracts::common::Rect;
@@ -137,8 +137,8 @@ impl Importer {
         region::locate(&document, ordinal)
     }
 
-    /// 框选取字：只读文字层。`rect` 是该页面（跨页时为半页）里的坐标，单位 pt。
-    /// 取完立即释放文档，不写文件。
+    /// 框选取字：先取文字层；框内没有文字或乱码时用 Windows OCR 识别框内图像。
+    /// `rect` 是该页面（跨页时为半页）里的坐标，单位 pt。取完立即释放文档，不写文件。
     pub fn text_in_region(
         &self,
         pdf_path: &Path,

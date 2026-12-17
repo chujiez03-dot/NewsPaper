@@ -209,3 +209,117 @@ fn page_out_of_range_is_an_error_not_a_panic() {
     };
     assert!(importer.text_in_region(&pdf, 5, None, area(0.0, 0.0, 10.0, 10.0)).is_err());
 }
+
+/// 只有一张图、没有文字层的页面（像扫描件）：把 `source` 第一页渲染成图再嵌进新 PDF。
+/// 页面大小 = 图片像素 / 3，所以坐标（pt）和原页面一致。
+fn scanned_copy(importer: &Importer, source: &Path, name: &str, page: (f32, f32)) -> PathBuf {
+    const DPI: f32 = 216.0;
+    let whole = area(0.0, 0.0, page.0, page.1);
+    let bitmap = importer.render_region(source, 0, None, whole, DPI).unwrap();
+    let rgb: Vec<u8> = bitmap
+        .rgba
+        .chunks_exact(4)
+        .flat_map(|p| [p[0], p[1], p[2]])
+        .collect();
+    let content = format!("q {} 0 0 {} 0 0 cm /Im1 Do Q", page.0, page.1);
+    let objects: Vec<Vec<u8>> = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] \
+             /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>",
+            page.0, page.1
+        )
+        .into_bytes(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()).into_bytes(),
+        [
+            format!(
+                "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB \
+                 /BitsPerComponent 8 /Length {} >>\nstream\n",
+                bitmap.width,
+                bitmap.height,
+                rgb.len()
+            )
+            .into_bytes(),
+            rgb,
+            b"\nendstream".to_vec(),
+        ]
+        .concat(),
+    ];
+    let mut out = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend(format!("{} 0 obj\n", i + 1).bytes());
+        out.extend(body);
+        out.extend(b"\nendobj\n");
+    }
+    let xref = out.len();
+    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).bytes());
+    for offset in offsets {
+        out.extend(format!("{offset:010} 00000 n \n").bytes());
+    }
+    out.extend(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .bytes(),
+    );
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("region-{name}.pdf"));
+    std::fs::write(&path, out).unwrap();
+    path
+}
+
+fn scanned_page() -> Vec<Page> {
+    let lines: Vec<Line> = vec![
+        (30.0, 60.0, 14.0, "The market opened higher on news of"),
+        (30.0, 80.0, 14.0, "an international trade deal today."),
+    ];
+    vec![(360.0, 200.0, lines)]
+}
+
+#[test]
+fn text_layer_wins_over_ocr() {
+    use duibao_importer::RegionSource;
+    let Some((importer, pdf)) = setup("layer-first", &one_column()) else {
+        return;
+    };
+    let got = importer
+        .text_in_region(&pdf, 0, None, area(40.0, 90.0, 220.0, 90.0))
+        .unwrap();
+    assert_eq!(got.source, RegionSource::TextLayer);
+}
+
+#[test]
+fn image_only_page_falls_back_to_ocr() {
+    use duibao_importer::RegionSource;
+    let Some((importer, source)) = setup("scan-source", &scanned_page()) else {
+        return;
+    };
+    let scan = scanned_copy(&importer, &source, "scan", (360.0, 200.0));
+    let got = importer
+        .text_in_region(&scan, 0, None, area(20.0, 40.0, 320.0, 60.0))
+        .unwrap();
+    if got.kind == RegionTextKind::OcrUnavailable {
+        eprintln!("跳过：这台电脑没有英文文字识别");
+        return;
+    }
+    assert_eq!(got.source, RegionSource::Ocr);
+    assert_eq!(got.kind, RegionTextKind::Text);
+    let lower = got.text.to_lowercase();
+    assert!(lower.contains("market") && lower.contains("trade"), "识别结果：{}", got.text);
+}
+
+#[test]
+fn blank_area_of_an_image_page_is_empty_without_ocr() {
+    let Some((importer, source)) = setup("blank-source", &scanned_page()) else {
+        return;
+    };
+    let scan = scanned_copy(&importer, &source, "blank", (360.0, 200.0));
+    // 页面下方没有字：不能误报成「没装识别语言」
+    let got = importer
+        .text_in_region(&scan, 0, None, area(20.0, 140.0, 300.0, 50.0))
+        .unwrap();
+    assert_eq!(got.kind, RegionTextKind::Empty);
+}
