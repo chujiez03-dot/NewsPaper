@@ -9,6 +9,7 @@
     motion,
     change,
     back,
+    backLabel,
     toToc,
     original,
     issueOnly,
@@ -24,6 +25,7 @@
     motion: boolean;
     change: (next: Settings) => void;
     back: (() => void) | null;
+    backLabel: string;
     toToc: (() => void) | null;
     original: (() => void) | null;
     issueOnly: boolean | null;
@@ -50,7 +52,7 @@
 </script>
 
 <header class:faded={idle && !panel}>
-  {#if back}<button onclick={back}>← 返回</button>{/if}
+  {#if back}<button onclick={back}>← {backLabel}</button>{/if}
   {#if toToc}<button onclick={toToc}>目录</button>{/if}
   {#if sidebar}
     <button aria-pressed={sidebar.open} title="Ctrl+B" onclick={sidebar.toggle}>

@@ -1,4 +1,4 @@
-// 阅读时左侧「本期目录」的分组和显隐。
+// 本期目录的分组和键盘移动，以及阅读时侧栏的显隐。
 
 import type { ArticleEntry, TocSection } from "./types.ts";
 
@@ -9,23 +9,26 @@ const WIDE = 1100;
 export const SPLIT_MIN = 900;
 
 export type SidebarRow =
-  | { id: string; type: "group"; name: string }
+  | { id: string; type: "group"; name: string; count: number; open: boolean }
   | { id: string; type: "article"; article: ArticleEntry };
 
-/** 按版面字母分组（A 版、B 版……），组和组内都保持目录顺序。 */
-export function sidebarRows(sections: TocSection[]): SidebarRow[] {
-  const groups = new Map<string, ArticleEntry[]>();
-  for (const article of sections.flatMap((s) => s.articles)) {
-    const letter = /^[A-Za-z]+/.exec(article.page_label)?.[0].toUpperCase();
-    const name = letter ? `${letter} 版` : "其他";
-    const list = groups.get(name);
-    if (list) list.push(article);
-    else groups.set(name, [article]);
-  }
-  return [...groups].flatMap(([name, articles]) => [
-    { id: `g:${name}`, type: "group" as const, name },
-    ...articles.map((article) => ({ id: `a${article.id}`, type: "article" as const, article })),
-  ]);
+/** 按栏目分组，保持目录顺序；收起的栏目只有标题行。 */
+export function sidebarRows(sections: TocSection[], closed: ReadonlySet<string>): SidebarRow[] {
+  return sections.flatMap(({ name, articles }): SidebarRow[] => {
+    const open = !closed.has(name);
+    return [
+      { id: `g:${name}`, type: "group", name, count: articles.length, open },
+      ...(open ? articles.map((article) => ({ id: `a${article.id}`, type: "article" as const, article })) : []),
+    ];
+  });
+}
+
+/** 上下键的下一行；到头就停住。`from` 不在列表里时从第一行开始。 */
+export function stepRow(rows: SidebarRow[], from: string, delta: 1 | -1): string | null {
+  if (!rows.length) return null;
+  const i = rows.findIndex((r) => r.id === from);
+  const next = i < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, i + delta));
+  return rows[next].id;
 }
 
 /** 开着分屏，但放不下「目录 + 正文 + 原版」。 */

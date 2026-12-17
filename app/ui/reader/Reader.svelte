@@ -1,11 +1,14 @@
 <!-- M4 阅读器：书架、本期目录、文章、原版页面之间切换。 -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
   import { panel } from "../annotate/panel.svelte.ts";
   import * as api from "./api.ts";
   import ArticleViewer from "./ArticleView.svelte";
   import Bookmarks from "./Bookmarks.svelte";
   import Help from "./Help.svelte";
+  import IssueHome from "./IssueHome.svelte";
+  import IssueToc from "./IssueToc.svelte";
   import { locate, type Target } from "./original.ts";
   import OriginalView from "./OriginalView.svelte";
   import { nextArticle, type Place } from "./progress.ts";
@@ -29,8 +32,6 @@
   import Shelf from "./Shelf.svelte";
   import SidePage from "./SidePage.svelte";
   import { SIDEBAR_WIDTH, sidebarShown, SPLIT_MIN, splitTight } from "./sidebar.ts";
-  import TocList from "./Toc.svelte";
-  import TocSidebar from "./TocSidebar.svelte";
   import TopBar from "./TopBar.svelte";
   import type {
     ArticleRegions,
@@ -294,6 +295,13 @@
     if (!memory) sidebarMemories.set(issueId, (memory = newMemory()));
     return memory;
   }
+  /** 收起的栏目；目录页和侧栏共用，只在本次打开应用期间记住 */
+  const closedSections = new Map<number, SvelteSet<string>>();
+  function closedOf(issueId: number): SvelteSet<string> {
+    let closed = closedSections.get(issueId);
+    if (!closed) closedSections.set(issueId, (closed = new SvelteSet()));
+    return closed;
+  }
   /** 缓存的目录数据里还没标上的已读文章 */
   let finishedNow = $state.raw(new Set<number>());
   function markFinished(id: number) {
@@ -307,7 +315,10 @@
       help = !help;
     } else if (e.key === "Escape") {
       if (help) help = false;
-      else if (!document.querySelector('[role="dialog"]')) focusMode = false;
+      else if (!document.querySelector('[role="dialog"]')) {
+        focusMode = false;
+        if (screen.name === "toc" && !e.repeat) void openShelf();
+      }
     }
   }
 
@@ -534,6 +545,7 @@
       {motion}
       {change}
       back={screen.name === "shelf" ? null : back}
+      backLabel={screen.name === "toc" ? "返回书架" : "返回"}
       toToc={screen.name === "article" || screen.name === "original" ? goToToc : null}
       original={screen.name === "article" ? () => void showOriginal() : null}
       issueOnly={issueId === null ? null : issueOnly}
@@ -613,9 +625,11 @@
       />
     {:else if screen.name === "toc"}
       {#key screen.toc}
-        <TocList
+        <IssueHome
           view={screen.toc}
           {resume}
+          finished={finishedNow}
+          closed={closedOf(screen.toc.toc.issue.id)}
           memory={tocMemory(screen.toc.toc.issue.id)}
           {openArticle}
           {openPages}
@@ -626,14 +640,17 @@
       {#if sidebarOn}
         {@const at = screen}
         {#key at.toc.toc.issue.id}
-          <TocSidebar
-            view={at.toc}
-            current={at.article.record.id}
-            finished={finishedNow}
-            memory={sidebarMemory(at.toc.toc.issue.id)}
-            openArticle={(a) => void openArticle(a.issue_id, a.id, undefined, at.fromBookmarks)}
-            openAds={(label) => void openPages(label, true)}
-          />
+          <div class="side" style:width="{SIDEBAR_WIDTH}px">
+            <IssueToc
+              view={at.toc}
+              current={at.article.record.id}
+              finished={finishedNow}
+              closed={closedOf(at.toc.toc.issue.id)}
+              memory={sidebarMemory(at.toc.toc.issue.id)}
+              openArticle={(a) => void openArticle(a.issue_id, a.id, undefined, at.fromBookmarks)}
+              openAds={(label) => void openPages(label, true)}
+            />
+          </div>
         {/key}
       {/if}
       <div class="main">
@@ -703,6 +720,11 @@
   .reading {
     display: flex;
     height: 100%;
+  }
+  .side {
+    flex: none;
+    min-height: 0;
+    border-right: 1px solid var(--line);
   }
   .main {
     flex: 1;

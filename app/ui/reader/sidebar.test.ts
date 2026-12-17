@@ -1,20 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULTS, fromStored, KEYS } from "./settings.ts";
-import { sidebarRows, sidebarShown, splitTight } from "./sidebar.ts";
+import { sidebarRows, sidebarShown, splitTight, stepRow } from "./sidebar.ts";
 import type { ArticleEntry, TocSection } from "./types.ts";
 
-const section = (...labels: string[]): TocSection => ({
-  name: "s",
-  articles: labels.map((page_label, i) => ({ id: i, page_label }) as ArticleEntry),
+const section = (name: string, ...ids: number[]): TocSection => ({
+  name,
+  articles: ids.map((id) => ({ id }) as ArticleEntry),
+});
+const sections = [section("World", 1, 2), section("Sports", 3)];
+
+test("按栏目分组，收起的栏目只留标题行", () => {
+  const ids = (closed: string[]) => sidebarRows(sections, new Set(closed)).map((r) => r.id);
+  assert.deepEqual(ids([]), ["g:World", "a1", "a2", "g:Sports", "a3"]);
+  assert.deepEqual(ids(["World"]), ["g:World", "g:Sports", "a3"]);
 });
 
-test("按版面字母分组，保持目录顺序", () => {
-  const rows = sidebarRows([section("A1", "B2", "A3", "")]);
-  assert.deepEqual(
-    rows.map((r) => (r.type === "group" ? r.name : r.article.page_label)),
-    ["A 版", "A1", "A3", "B 版", "B2", "其他", ""],
-  );
+test("上下键移动，到头停住", () => {
+  const rows = sidebarRows(sections, new Set(["World"]));
+  assert.equal(stepRow(rows, "g:Sports", 1), "a3");
+  assert.equal(stepRow(rows, "a3", 1), "a3");
+  assert.equal(stepRow(rows, "g:World", -1), "g:World");
+  assert.equal(stepRow(rows, "a1", 1), "g:World");
+  assert.equal(stepRow([], "a1", 1), null);
 });
 
 test("默认宽屏展开、窄屏收起，记住的选择优先", () => {

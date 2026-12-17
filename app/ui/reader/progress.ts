@@ -46,9 +46,6 @@ export function nextArticle(sections: TocSection[], id: number): ArticleEntry | 
   return i < 0 ? null : (all[i + 1] ?? null);
 }
 
-/** 按每分钟 150 词估算（中文母语读者的偏慢速度）。 */
-export const readingMinutes = (words: number) => Math.max(1, Math.round(words / 150));
-
 export const PAGE_KIND_NAMES: Record<PageSummary["kind"], string> = {
   news: "新闻",
   data: "数据页",
