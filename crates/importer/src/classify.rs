@@ -42,6 +42,9 @@ pub(crate) fn is_garbled(text: &str) -> bool {
     count >= 60 && letters * 2 > total && common * 100 < count * 4
 }
 
+/// 纯填字页的正文字符数接近 0；同版有一篇专题或续文的页面至少上千。
+const CROSSWORD_BODY_MAX: usize = 1000;
+
 pub(crate) fn classify(glyphs: &[Glyph], text: &str) -> PageKind {
     let visible = || glyphs.iter().filter(|g| g.ch != ' ' && g.rotation == 0.0);
     let total = visible().count();
@@ -56,7 +59,7 @@ pub(crate) fn classify(glyphs: &[Glyph], text: &str) -> PageKind {
 
     if tiny * 2 > total && digits * 20 > total * 3 {
         PageKind::Data
-    } else if is_crossword(text) && body < 3000 {
+    } else if is_crossword(text) && body < CROSSWORD_BODY_MAX {
         PageKind::Other
     } else if editorial >= 400 {
         PageKind::News
@@ -154,6 +157,22 @@ mod tests {
             classify(&glyphs(&news, "DJ5RetinaNr", 8.5), "Across\nDown\n"),
             PageKind::Other
         );
+    }
+
+    #[test]
+    fn crossword_page_with_real_articles_stays_news() {
+        let across = "\nAcross\nDown\n";
+        // 同版有一篇较长的文章（比旧阈值 3000 少，比纯填字页多得多）
+        let article = "the market fell on Tuesday ".repeat(120);
+        let mixed = format!("{article}{across}");
+        let g = glyphs(&mixed, "ExchangeBook", 8.5);
+        assert!(g.iter().filter(|g| g.ch != ' ').count() < 3000);
+        assert_eq!(classify(&g, &mixed), PageKind::News);
+        // 纯填字页：只有提示语
+        let clues = "Spill the beans ".repeat(20);
+        let puzzle = format!("{clues}{across}");
+        let g = glyphs(&puzzle, "ExchangeBook", 8.5);
+        assert_eq!(classify(&g, &puzzle), PageKind::Other);
     }
 
     #[test]
