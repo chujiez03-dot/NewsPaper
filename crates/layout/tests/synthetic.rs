@@ -595,3 +595,22 @@ fn puzzle_module_is_cut_out_and_not_merged_into_the_article_above() {
     // 题号列表的 14 行不算正文行（30 + 14 行文章正文）
     assert_eq!(out.stats.body_lines, 44);
 }
+
+#[test]
+fn small_print_table_below_an_article_stays_out_of_it() {
+    let [left, _, right] = COLUMNS;
+    let mut lines = vec![headline("Changes at the Harbor", left)];
+    lines.extend(column(&filler("harbor", 14), left, 130.0));
+    lines.extend(column(&filler("boats", 14), right, 130.0));
+    // 版下半是 5 pt 的行情表
+    for row in 0..30 {
+        for (col, x) in COLUMNS.iter().enumerate() {
+            let text = format!("QWZ{col} 12{row}.45 -0.{row}7 3{row}");
+            lines.push(line(&text, *x, 400.0 + 6.0 * row as f32, 100.0, "DJ5RetinaNr-Light", 5.0));
+        }
+    }
+    let out = run(&[page(0, "B4", lines)]);
+    assert_eq!(out.articles.len(), 1);
+    let text: String = out.articles[0].paragraphs.iter().map(|p| p.text.as_str()).collect();
+    assert!(!text.contains("QWZ"));
+}
