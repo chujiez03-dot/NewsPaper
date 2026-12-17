@@ -38,6 +38,7 @@ match lib.stage(pdf)? {                      // 复制 PDF 到临时目录并查
 | 主题本 | `collections` `save_collection` `delete_collection` |
 | 批量标签 | `tag_annotations` |
 | 颜色 | `colors` `save_color` `delete_color` |
+| 生词本 | `record_lookup` `add_word` `remove_word` `restore_word` `vocab_page` `vocab_word` `vocab_contexts` `due_words` `review_word` |
 | 书签 | `add_bookmark` `bookmarks` `delete_bookmark` `restore_bookmark` |
 | 标签 | `tags` `rename_tag` `merge_tags` `delete_tag` `article_tags` `set_article_tags` `issue_tags` `set_issue_tags` |
 | 收藏、稍后读 | `set_flag` `flagged` |
@@ -61,7 +62,7 @@ match lib.stage(pdf)? {                      // 复制 PDF 到临时目录并查
 
 ## 还没做
 - 手动修正（`corrections` 表）的重放：payload 格式未定，做编辑模式时一起定。
-- 生词、AI 缓存、专有名词的读写（M6、M8 用到时加）。
+- AI 缓存、专有名词的读写（M8、M6 以后用到时加）。生词本已做（`vocab.rs`，表版本 1 就有，不需要迁移）。
 
 ## 测试
 ```powershell

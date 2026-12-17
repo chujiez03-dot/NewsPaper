@@ -1,0 +1,137 @@
+// 开发专用假数据，只在普通浏览器里用，词条和句子全部编造。
+
+import { call as reader } from "../reader/mock.ts";
+import type { ArticleView } from "../reader/types.ts";
+import type { Entry, LookupView, VocabContext, VocabItem, VocabWord } from "./types.ts";
+
+const entry = (word: string, translation: string, frequency: Entry["frequency"], collins = 0): Entry => ({
+  word,
+  phonetic: "ˈfeɪki",
+  translation,
+  definition: `made-up definition of ${word}`,
+  collins,
+  exams: collins ? ["高考", "四级"] : [],
+  frequency,
+});
+
+const WORDS: Record<string, Entry> = Object.fromEntries(
+  [
+    entry("tide", "n. 潮汐；趋势\nv. 随潮漂流", "medium", 3),
+    entry("harbor", "n. 港口；避难所\nv. 怀有", "common", 4),
+    entry("ferry", "n. 渡船；渡口\nv. 摆渡", "medium", 2),
+    entry("pier", "n. 码头；桥墩", "rare", 1),
+    entry("hire", "vt. 雇用；租用\nn. 租金", "common", 3),
+    entry("lantern", "n. 灯笼；提灯", "rare"),
+  ].map((e) => [e.word, e]),
+);
+const FORMS: Record<string, string> = { hired: "hire", hiring: "hire", ferries: "ferry", piers: "pier" };
+
+let words: VocabWord[] = [];
+const contexts = new Map<number, VocabContext[]>();
+let serial = 0;
+
+const now = () => new Date().toISOString();
+
+function record(lemma: string, meaning: string | null, count: boolean): VocabWord {
+  let w = words.find((x) => x.lemma === lemma);
+  if (!w) {
+    w = {
+      id: ++serial, lemma, meaning, lookup_count: 0, in_book: false, ease: 2.5,
+      interval_days: 0, repetitions: 0, due_at: null, created_at: now(),
+    };
+    words.push(w);
+  }
+  if (count) w.lookup_count += 1;
+  return w;
+}
+
+function sentence(text: string, offset: number): string {
+  const parts = text.match(/[^.?!]+[.?!]?/g) ?? [text];
+  let at = 0;
+  for (const p of parts) {
+    at += p.length;
+    if (offset < at) return p.trim();
+  }
+  return text;
+}
+
+const item = (w: VocabWord): VocabItem => ({ word: w, context: contexts.get(w.id)?.[0] ?? null });
+
+export async function call(command: string, args: Record<string, unknown>): Promise<unknown> {
+  switch (command) {
+    case "lookup_word": {
+      const raw = (args.word as string).toLowerCase();
+      const lemma = FORMS[raw] ?? raw;
+      const found = WORDS[lemma];
+      const view: LookupView = { installed: true, lookup: null, word: null };
+      if (!found) return view;
+      view.lookup = { entry: found, surface: lemma === raw ? null : entry(raw, "（原词的过去式）", "rare") };
+      view.word = { ...record(lemma, found.translation, true) };
+      return view;
+    }
+    case "add_word": {
+      const n = args.word as { article_id: number; pid: string; offset: number; surface: string; lemma: string; meaning: string | null };
+      const view = (await reader("get_article", { articleId: n.article_id })) as ArticleView;
+      const p = view.record.article.paragraphs.find((x) => x.id === n.pid)!;
+      const w = record(n.lemma, n.meaning, false);
+      w.in_book = true;
+      w.due_at ??= now();
+      const list = contexts.get(w.id) ?? [];
+      const text = sentence(p.text, n.offset);
+      if (!list.some((c) => c.sentence === text)) {
+        const a = view.record.article;
+        list.unshift({
+          surface: n.surface, sentence: text, article_id: view.record.id, issue_id: view.record.issue_id,
+          pid: n.pid, created_at: now(),
+          source: {
+            paper: "示例日报", date: a.issue_date, volume: null, number: null, page_label: a.page_label,
+            section: a.section, article_slug: a.slug, title: a.title, subtitle: null, authors: [], regions: [],
+          },
+        });
+        contexts.set(w.id, list);
+      }
+      return w.id;
+    }
+    case "remove_word":
+    case "restore_word":
+      words.find((w) => w.id === args.id)!.in_book = command === "restore_word";
+      return;
+    case "vocab_page": {
+      const q = args.query as { keyword: string; offset: number; limit: number };
+      const k = q.keyword.trim().toLowerCase();
+      const book = words.filter((w) => w.in_book).reverse();
+      const hit = book.filter((w) => !k || w.lemma.includes(k) || (w.meaning ?? "").includes(k));
+      return {
+        total: hit.length,
+        due: book.filter((w) => w.due_at && Date.parse(w.due_at) <= Date.now()).length,
+        items: hit.slice(q.offset, q.offset + q.limit).map(item),
+      };
+    }
+    case "vocab_contexts":
+      return contexts.get(args.id as number) ?? [];
+    case "due_words":
+      return words
+        .filter((w) => w.in_book && w.due_at && Date.parse(w.due_at) <= Date.now())
+        .slice(0, args.limit as number)
+        .map(item);
+    case "review_word": {
+      const w = words.find((x) => x.id === args.id)!;
+      const days = args.grade === "again" ? 0 : args.grade === "hard" ? 1 : 3;
+      w.repetitions = args.grade === "again" ? 0 : w.repetitions + 1;
+      w.interval_days = days;
+      w.due_at = new Date(Date.now() + (days ? days * 86_400_000 : 600_000)).toISOString();
+      return;
+    }
+  }
+  throw new Error(`假数据里没有命令 ${command}`);
+}
+
+// 地址后加 ?seed 预放几个生词（没有原句）
+if (new URLSearchParams(location.search).has("seed")) {
+  for (const lemma of Object.keys(WORDS)) {
+    const w = record(lemma, WORDS[lemma].translation, false);
+    w.in_book = true;
+    w.due_at = now();
+    w.lookup_count = 2;
+  }
+}

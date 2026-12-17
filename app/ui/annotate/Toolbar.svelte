@@ -1,4 +1,4 @@
-<!-- 选中文字后的工具条。查词、翻译等按钮由 M6 / M8 以后加在这里。 -->
+<!-- 选中文字后的工具条。查词（M6）已加；翻译、拆句等由 M6 / M8 以后加在这里。 -->
 <script lang="ts">
   import { place, type Anchor } from "./dom.ts";
   import { markCss } from "./paint.ts";
@@ -11,6 +11,7 @@
     copy,
     note,
     pen,
+    lookup = null,
   }: {
     colors: Color[];
     anchor: Anchor;
@@ -18,6 +19,8 @@
     copy: () => void;
     note: () => void;
     pen: () => void;
+    /** 选中的是单个英文词时才有 */
+    lookup?: (() => void) | null;
   } = $props();
 </script>
 
@@ -39,6 +42,7 @@
   {/each}
   <button onclick={note}>写笔记</button>
   <button onclick={pen}>荧光笔</button>
+  {#if lookup}<button onclick={lookup}>查词</button>{/if}
   <button onclick={copy}>复制</button>
 </div>
 

@@ -9,6 +9,8 @@
   import * as api from "./api.ts";
   import ArticleViewer from "./ArticleView.svelte";
   import Bookmarks from "./Bookmarks.svelte";
+  import VocabPage from "../learn/VocabPage.svelte";
+  import type { VocabContext } from "../learn/types.ts";
   import Help from "./Help.svelte";
   import IssueHome from "./IssueHome.svelte";
   import IssueToc from "./IssueToc.svelte";
@@ -51,12 +53,13 @@
   import "./theme.css";
 
   /** 从书签或标注汇总打开的文章，返回时回到那里 */
-  type Origin = "bookmarks" | "marks";
+  type Origin = "bookmarks" | "marks" | "vocab";
 
   type Screen =
     | { name: "shelf" }
     | { name: "bookmarks" }
     | { name: "marks" }
+    | { name: "vocab" }
     | { name: "toc"; toc: TocView }
     | { name: "article"; toc: TocView; article: ArticleView; at?: Place; origin?: Origin }
     | {
@@ -143,6 +146,15 @@
   function openBookmark(b: BookmarkView) {
     if (b.article_id === null || b.issue_id === null) return;
     void openArticle(b.issue_id, b.article_id, { pid: b.pid, offset: 16 }, "bookmarks");
+  }
+
+  function openVocab() {
+    ++request;
+    screen = { name: "vocab" };
+  }
+  function openWord(c: VocabContext) {
+    if (c.issue_id === null || c.article_id === null) return;
+    void openArticle(c.issue_id, c.article_id, c.pid ? { pid: c.pid, offset: 16 } : undefined, "vocab");
   }
 
   const overviewMemory = newOverviewMemory();
@@ -443,6 +455,7 @@
     } else if (screen.name === "article") {
       if (screen.origin === "bookmarks") void openBookmarks();
       else if (screen.origin === "marks") openMarks();
+      else if (screen.origin === "vocab") openVocab();
       else void openToc(screen.toc.toc.issue.id);
     } else void openShelf();
   }
@@ -639,8 +652,11 @@
         importFiles={importFromDialog}
         {openBookmarks}
         {openMarks}
+        {openVocab}
         busy={importing !== null}
       />
+    {:else if screen.name === "vocab"}
+      <VocabPage open={openWord} />
     {:else if screen.name === "marks"}
       <Overview memory={overviewMemory} open={openMark} />
     {:else if screen.name === "bookmarks"}

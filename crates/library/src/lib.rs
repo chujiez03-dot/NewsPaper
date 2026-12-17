@@ -14,6 +14,7 @@ mod paths;
 mod query;
 mod relayout;
 mod search;
+mod vocab;
 
 pub use annotations::AnnotationFilter;
 pub use collections::Collection;
@@ -25,6 +26,9 @@ pub use overview::{
 pub use query::{ArticleEntry, ArticleRecord, IssueSummary, Toc, TocSection};
 pub use relayout::RelayoutReport;
 pub use search::{HitKind, SearchHit, SearchQuery};
+pub use vocab::{
+    NewContext, VocabContext, VocabItem, VocabPage, VocabQuery, VocabSchedule, VocabWord,
+};
 
 use duibao_contracts::{SCHEMA_SQL, SCHEMA_VERSION};
 use rusqlite::Connection;

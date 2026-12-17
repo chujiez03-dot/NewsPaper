@@ -17,6 +17,7 @@
     importFiles,
     openBookmarks,
     openMarks,
+    openVocab,
     busy,
   }: {
     issues: IssueView[];
@@ -30,6 +31,7 @@
     importFiles: () => void;
     openBookmarks: () => void;
     openMarks: () => void;
+    openVocab: () => void;
     busy: boolean;
   } = $props();
 
@@ -82,6 +84,7 @@
           <button class="primary" onclick={importFiles} disabled={busy}>导入报纸</button>
           <button onclick={openBookmarks}>书签</button>
           <button onclick={openMarks}>标注汇总</button>
+          <button onclick={openVocab}>生词本</button>
           {#if resume && resume.issue_id !== shelf.latest?.id}
             <button onclick={() => openArticle(resume.issue_id, resume.article_id)}>
               继续阅读：{resume.title}

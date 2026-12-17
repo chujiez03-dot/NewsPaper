@@ -2,5 +2,14 @@
 name = "duibao-learn"
 version.workspace = true
 edition.workspace = true
-# 开工时按需添加：duibao-contracts = { path = "../contracts" }
+
 [dependencies]
+rusqlite = { version = "0.40", features = ["bundled"] }
+serde.workspace = true
+thiserror = "2.0.21"
+time = { version = "0.3.55", features = ["formatting", "parsing", "macros"] }
+
+[dev-dependencies]
+# 只有 examples/build_dict.rs 和测试用
+csv = "1"
+tempfile = "3.27.0"

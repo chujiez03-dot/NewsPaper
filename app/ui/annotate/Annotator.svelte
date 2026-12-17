@@ -29,6 +29,8 @@
     type Span,
   } from "./range.ts";
   import Toolbar from "./Toolbar.svelte";
+  import WordCard from "../learn/WordCard.svelte";
+  import { singleWord } from "../learn/words.ts";
   import { isMark, type Annotation, type Color, type Mark, type Note, type RangeTarget } from "./types.ts";
 
   let {
@@ -68,6 +70,16 @@
   let error = $state("");
   let tool = $state.raw<{ target: RangeTarget; anchor: Anchor } | null>(null);
   let menu = $state.raw<{ ids: string[]; anchor: Anchor } | null>(null);
+  /** 查词卡（M6） */
+  let card = $state.raw<{ word: string; offset: number; pid: string; anchor: Anchor } | null>(null);
+  const toolWord = $derived(tool ? singleWord(tool.target.quote, tool.target.start.offset) : null);
+
+  function lookup() {
+    if (!tool || !toolWord) return;
+    card = { word: toolWord.word, offset: toolWord.offset, pid: tool.target.start.paragraph_id, anchor: tool.anchor };
+    tool = null;
+    window.getSelection()?.removeAllRanges();
+  }
 
   const placed = $derived(
     own.map((mark) => ({ mark, span: resolve(mark.target, paragraphs) })),
@@ -428,6 +440,7 @@
     pressing = true;
     tool = null;
     menu = null;
+    card = null;
   }
   function onpointerup(e: PointerEvent) {
     pressing = false;
@@ -544,7 +557,19 @@
     }}
     note={() => void noteSelection()}
     pen={startPen}
+    lookup={toolWord ? lookup : null}
   />
+{/if}
+
+{#if card}
+  {#key card}
+    <WordCard
+      word={card.word}
+      spot={{ articleId: record.id, pid: card.pid, offset: card.offset }}
+      anchor={card.anchor}
+      close={() => (card = null)}
+    />
+  {/key}
 {/if}
 
 {#if menu && menuMarks.length}

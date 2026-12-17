@@ -3,8 +3,10 @@
 mod annotate;
 mod commands;
 mod import;
+mod learn;
 mod overview;
 
+use duibao_learn::Dictionary;
 use duibao_library::Library;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -19,6 +21,8 @@ pub(crate) struct AppState {
     /// 同一时间只跑一个导入，控制内存。
     pub importing: Mutex<()>,
     pub pdfium_dirs: Vec<PathBuf>,
+    /// 第一次查词时才打开
+    pub dictionary: Dictionary,
 }
 
 /// 持锁期间出过 panic 也继续用：数据库事务已经自己回滚。
@@ -55,6 +59,21 @@ fn pdfium_dirs(app: &App) -> Vec<PathBuf> {
     dirs
 }
 
+/// 词典库的位置。开发时用 fetch-ecdict.ps1 生成的那份；发布版由 M9 打进资源目录。
+fn dictionary_path(app: &App) -> PathBuf {
+    if let Some(path) = dev_override("DUIBAO_DICT") {
+        return path;
+    }
+    if cfg!(debug_assertions) {
+        return PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../crates/learn/data/ecdict.db");
+    }
+    app.path()
+        .resource_dir()
+        .unwrap_or_default()
+        .join("ecdict.db")
+}
+
 fn open_library(app: &App) -> Result<Library, String> {
     let root = match dev_override("DUIBAO_LIBRARY") {
         Some(root) => root,
@@ -88,6 +107,7 @@ pub fn run() {
                 library: open_library(app).map(Mutex::new),
                 importing: Mutex::new(()),
                 pdfium_dirs: pdfium_dirs(app),
+                dictionary: Dictionary::new(dictionary_path(app)),
             });
             Ok(())
         })
@@ -122,6 +142,14 @@ pub fn run() {
             overview::save_collection,
             overview::delete_collection,
             overview::tag_annotations,
+            learn::lookup_word,
+            learn::add_word,
+            learn::remove_word,
+            learn::restore_word,
+            learn::vocab_page,
+            learn::vocab_contexts,
+            learn::due_words,
+            learn::review_word,
         ])
         .run(tauri::generate_context!())
         .expect("启动读报失败");
