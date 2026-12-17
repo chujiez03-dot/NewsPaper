@@ -5,6 +5,8 @@ export function summary(r: ExportReport): string {
   const parts: string[] = [];
   if (r.created) parts.push(`新建 ${r.created} 个文件`);
   if (r.updated) parts.push(`更新 ${r.updated} 个`);
+  if (r.words) parts.push(`生词本 ${r.words} 个词`);
+  if (r.collections) parts.push(`${r.collections} 个主题本`);
   if (r.emptied) parts.push(`${r.emptied} 个文件的标注已全部删除，已清空自动生成的部分`);
   if (r.unchanged) parts.push(`${r.unchanged} 个没有变化`);
   const head = parts.length ? parts.join("，") : "没有可导出的标注";

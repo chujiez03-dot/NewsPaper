@@ -3,7 +3,8 @@
 use crate::text::{
     clean, escape_inline, link_target, note_body, quote_block, tag_name, yaml_str,
 };
-use duibao_contracts::annotation::{Annotation, Target};
+use duibao_contracts::annotation::{Annotation, Source, Target};
+use duibao_library::VocabItem;
 use std::collections::BTreeMap;
 
 /// 报名对照：只认 WSJ，其他原样用。
@@ -99,7 +100,7 @@ fn source_link(a: &Annotation) -> Option<String> {
 }
 
 /// 一条标注：摘录、笔记、一行元信息。
-fn item(a: &Annotation) -> String {
+pub fn item(a: &Annotation) -> String {
     let mut out = String::new();
     let mut meta: Vec<String> = Vec::new();
     match &a.target {
@@ -293,3 +294,115 @@ pub fn issue_front(doc: &IssueDoc) -> (Lines, Lines) {
     (head, tail)
 }
 
+
+/// 表格单元格：多行合并成一行（用 `<br>`），`|` 等特殊字符转义。
+fn cell(text: &str) -> String {
+    clean(text)
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(escape_inline)
+        .collect::<Vec<_>>()
+        .join("<br>")
+}
+
+/// 出处的永久链接：整篇文章（契约里没有只到段落的写法）。
+fn article_link(source: &Source) -> Option<String> {
+    let slug = source.article_slug.as_deref()?;
+    Some(format!("duibao://{}/{}", source.date, slug))
+}
+
+fn source_label(source: &Source) -> String {
+    let mut parts = vec![paper_label(&source.paper).to_string(), source.date.clone()];
+    if let Some(p) = &source.page_label {
+        parts.push(p.clone());
+    }
+    if let Some(t) = &source.title {
+        parts.push(t.clone());
+    }
+    parts.join(" ")
+}
+
+/// 生词本表格的一行。
+pub fn vocab_row(item: &VocabItem) -> String {
+    let w = &item.word;
+    let mut word = cell(&w.lemma);
+    let mut sentence = String::new();
+    let mut origin = String::new();
+    if let Some(c) = &item.context {
+        if !c.surface.is_empty() && !c.surface.eq_ignore_ascii_case(&w.lemma) {
+            word.push_str(&format!("（{}）", cell(&c.surface)));
+        }
+        sentence = cell(&c.sentence);
+        let label = cell(&source_label(&c.source));
+        origin = match article_link(&c.source) {
+            Some(url) => format!("[{label}]({})", link_target(&url)),
+            None => label,
+        };
+    }
+    let added = w.created_at.get(..10).unwrap_or(&w.created_at);
+    format!(
+        "| {word} | {} | {sentence} | {origin} | {added} |\n",
+        cell(w.meaning.as_deref().unwrap_or(""))
+    )
+}
+
+pub fn vocab_block(count: usize, rows: &str) -> String {
+    format!(
+        "# 生词本\n\n共 {count} 个词。\n\n| 单词 | 词义 | 例句 | 出处 | 加入日期 |\n|---|---|---|---|---|\n{rows}\n"
+    )
+}
+
+pub fn empty_vocab_block() -> String {
+    "# 生词本\n\n（生词本里目前没有词。）\n\n".to_string()
+}
+
+/// 汇总里一条标注属于哪篇文章：用来分组。
+pub fn group_key(a: &Annotation) -> String {
+    format!(
+        "{}/{}/{}",
+        a.source.paper,
+        a.source.date,
+        a.source.article_slug.as_deref().unwrap_or("")
+    )
+}
+
+pub fn group_header(a: &Annotation) -> String {
+    match &a.source.article_slug {
+        None => "## 其他\n\n".to_string(),
+        Some(_) => {
+            let mut line = vec![
+                escape_inline(paper_label(&a.source.paper)),
+                a.source.date.clone(),
+            ];
+            if let Some(p) = &a.source.page_label {
+                line.push(escape_inline(p));
+            }
+            if let Some(url) = article_link(&a.source) {
+                line.push(format!("[原文]({})", link_target(&url)));
+            }
+            format!(
+                "## {}\n\n{}\n\n",
+                escape_inline(a.source.title.as_deref().unwrap_or("（无标题）")),
+                line.join(" · ")
+            )
+        }
+    }
+}
+
+pub fn summary_block(title: &str, filter: &str, total: usize, groups: &str) -> String {
+    let mut out = format!("# {}\n\n", escape_inline(clean(title).trim()));
+    if !filter.is_empty() {
+        out.push_str(&format!("筛选：{filter}\n\n"));
+    }
+    out.push_str(&format!("共 {total} 条标注。\n\n{groups}"));
+    out
+}
+
+pub fn empty_summary_block(title: &str) -> String {
+    format!("# {}\n\n（目前没有符合条件的标注。）\n\n", escape_inline(clean(title).trim()))
+}
+
+pub fn escape_inline_pub(s: &str) -> String {
+    escape_inline(s)
+}

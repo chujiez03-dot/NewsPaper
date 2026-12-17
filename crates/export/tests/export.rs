@@ -372,3 +372,127 @@ fn thousands_of_annotations_export_and_stay_stable() {
     assert_eq!(snapshot(&e.out), first);
     assert!(took.as_secs() < 60, "导出 {n} 条用了 {took:?}");
 }
+
+// ---- 第二阶段：生词本、主题本、汇总 ----
+
+use duibao_export::export_summary;
+use duibao_library::{AnnotationQuery, NewContext};
+
+fn vocab_path(out: &Path) -> std::path::PathBuf {
+    out.join("生词本.md")
+}
+
+fn add_words(e: &mut Env) -> (i64, i64) {
+    let article_id = e.lib.find_article(DATE, SLUG).unwrap().unwrap();
+    let ctx = NewContext {
+        article_id,
+        pid: "p1".into(),
+        offset_cp: 0,
+        surface: "Lanterns".into(),
+        sentence: "Lanterns drifted | over the harbor.".into(),
+    };
+    let a = e.lib.add_word("lantern", Some("n. 灯笼\nv. 点灯 | 照亮"), Some(&ctx)).unwrap();
+    let b = e.lib.add_word("tariff", Some("n. 关税"), None).unwrap();
+    (a, b)
+}
+
+#[test]
+fn vocabulary_is_a_table_with_meaning_sentence_and_source_link() {
+    let mut e = setup();
+    add_words(&mut e);
+    let report = run(&e);
+    assert_eq!(report.words, 2);
+    let text = read(&vocab_path(&e.out));
+    for expected in [
+        "type: wsj-vocab",
+        "words: 2",
+        "| 单词 | 词义 | 例句 | 出处 | 加入日期 |",
+        "| lantern（Lanterns） | n. 灯笼<br>v. 点灯 \\| 照亮 | Lanterns drifted \\| over the harbor. |",
+        "[华尔街日报 2026-12-16 A1 Harbor Lights](duibao://2026-12-16/A1-harbor-lights)",
+        "| tariff | n. 关税 |  |  |",
+        "## 我的补充",
+    ] {
+        assert!(text.contains(expected), "缺少：{expected}\n{text}");
+    }
+    // 重复导出一致；手写的补充不丢
+    let first = snapshot(&e.out);
+    export_notes(&e.lib, Some(&e.out), LATER).unwrap();
+    assert_eq!(snapshot(&e.out), first);
+    let mut mine = text.clone();
+    mine.push_str("我的单词笔记\n");
+    fs::write(vocab_path(&e.out), &mine).unwrap();
+    let b = e.lib.vocab_page(&duibao_library::VocabQuery { keyword: "tariff".into(), offset: 0, limit: 5 }).unwrap().items[0].word.id;
+    e.lib.remove_word(b).unwrap();
+    export_notes(&e.lib, Some(&e.out), LATER).unwrap();
+    let now = read(&vocab_path(&e.out));
+    assert!(now.contains("words: 1") && !now.contains("tariff") && now.ends_with("我的单词笔记\n"));
+}
+
+#[test]
+fn vocabulary_file_is_not_created_when_empty_and_is_emptied_not_deleted() {
+    let mut e = setup();
+    run(&e);
+    assert!(!vocab_path(&e.out).exists());
+    let (a, b) = add_words(&mut e);
+    run(&e);
+    e.lib.remove_word(a).unwrap();
+    e.lib.remove_word(b).unwrap();
+    let report = export_notes(&e.lib, Some(&e.out), LATER).unwrap();
+    assert_eq!(report.emptied, 1);
+    let text = read(&vocab_path(&e.out));
+    assert!(text.contains("（生词本里目前没有词。）") && text.contains("words: 0") && text.contains("## 我的补充"));
+}
+
+#[test]
+fn collections_follow_renames_and_empty_when_deleted() {
+    let e = setup();
+    let filter = AnnotationQuery { tag: Some("海港".into()), ..Default::default() };
+    let id = e.lib.save_collection(0, "AI/就业: 海港?", &filter).unwrap();
+    let report = run(&e);
+    assert_eq!(report.collections, 1);
+    let path = e.out.join("主题本").join("AI_就业_ 海港_.md");
+    let text = read(&path);
+    assert!(text.contains("type: wsj-summary") && text.contains("筛选：标签 \\#海港"), "{text}");
+    assert!(text.contains("## Harbor Lights") && text.contains("> Lanterns drifted over the harbor"));
+    assert!(!text.contains("Orchard"), "只含符合条件的");
+    assert!(text.contains("[原文](duibao://2026-12-16/A1-harbor-lights)"));
+
+    let first = snapshot(&e.out);
+    export_notes(&e.lib, Some(&e.out), LATER).unwrap();
+    assert_eq!(snapshot(&e.out), first, "重复导出一致");
+
+    // 改名：仍写同一个文件，标题更新
+    e.lib.save_collection(id, "新名字", &filter).unwrap();
+    let report = export_notes(&e.lib, Some(&e.out), LATER).unwrap();
+    assert_eq!((report.created, report.updated), (0, 1));
+    assert!(read(&path).contains("# 新名字"));
+    assert_eq!(files(&e.out.join("主题本")).len(), 1);
+
+    // 删除主题本：文件保留，内容清空
+    e.lib.delete_collection(id).unwrap();
+    let report = export_notes(&e.lib, Some(&e.out), LATER).unwrap();
+    assert_eq!(report.emptied, 1);
+    assert!(read(&path).contains("（目前没有符合条件的标注。）") && read(&path).contains("## 我的补充"));
+}
+
+#[test]
+fn summary_of_a_filter_touches_only_its_own_file() {
+    let e = setup();
+    let q = AnnotationQuery { color_id: Some(2), ..Default::default() };
+    let report = export_summary(&e.lib, Some(&e.out), "重点汇总", &q, NOW).unwrap();
+    assert_eq!((report.created, report.skipped.len()), (1, 0));
+    assert_eq!(files(&e.out).len(), 1, "不写文章和索引");
+    let path = e.out.join("标注汇总").join("重点汇总.md");
+    let text = read(&path);
+    assert!(text.contains("筛选：颜色 重点") && text.contains("共 1 条标注。"));
+    assert!(!text.contains("SECRET-UNMARKED-SENTENCE") && !text.contains("ferry waited"));
+
+    let first = snapshot(&e.out);
+    export_summary(&e.lib, Some(&e.out), "重点汇总", &q, LATER).unwrap();
+    assert_eq!(snapshot(&e.out), first);
+    // 完整导出不会把这份汇总清空
+    export_notes(&e.lib, Some(&e.out), LATER).unwrap();
+    assert!(read(&path).contains("共 1 条标注。"));
+
+    assert!(matches!(export_summary(&e.lib, None, "x", &q, NOW), Err(Error::NoFolder)));
+}

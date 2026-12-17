@@ -3,7 +3,9 @@ import { test } from "node:test";
 import { shortPath, summary } from "./logic.ts";
 import type { ExportReport } from "./types.ts";
 
-const base: ExportReport = { created: 0, updated: 0, unchanged: 0, emptied: 0, annotations: 0, skipped: [] };
+const base: ExportReport = {
+  created: 0, updated: 0, unchanged: 0, emptied: 0, annotations: 0, words: 0, collections: 0, skipped: [],
+};
 
 test("summary of a normal run", () => {
   assert.equal(
@@ -28,4 +30,9 @@ test("long paths keep their tail", () => {
   const short = shortPath(long, 20);
   assert.equal(short.length, 20);
   assert.ok(short.startsWith("…") && short.endsWith("读报笔记"));
+});
+
+test("summary mentions the vocabulary and collections", () => {
+  const text = summary({ ...base, created: 3, words: 12, collections: 2, annotations: 5 });
+  assert.equal(text, "新建 3 个文件，生词本 12 个词，2 个主题本（共 5 条标注）");
 });

@@ -6,7 +6,7 @@ use crate::fsname::{MAX_STEM, numbered, sanitize};
 use crate::io::{Replace, Scan, read_existing, replace, scan};
 use crate::render::{
     ArticleDoc, IssueDoc, IssueEntry, article_block, article_front, clean_tags, empty_article_block,
-    empty_issue_block, issue_block, issue_front, paper_label,
+    empty_issue_block, empty_summary_block, empty_vocab_block, issue_block, issue_front, paper_label,
 };
 use duibao_contracts::annotation::{Annotation, Target};
 use duibao_library::{AnnotationQuery, Library};
@@ -40,6 +40,10 @@ pub struct Report {
     pub emptied: u32,
     /// 写进文件的标注条数
     pub annotations: u32,
+    /// 写进生词本.md 的词数
+    pub words: u32,
+    /// 写了文件的主题本数
+    pub collections: u32,
     pub skipped: Vec<Skipped>,
 }
 
@@ -47,10 +51,33 @@ const PAGE: u32 = 200;
 /// Windows 路径上限 260，留一点余量。
 const PATH_BUDGET: usize = 240;
 
-/// 导出到 `folder`。`now` 是 RFC 3339 UTC 时间，写进 `updated`。
+/// 导出到 `folder`：文章笔记、本期索引、生词本、主题本。`now` 是 RFC 3339 UTC 时间，写进 `updated`。
 /// 没有设置文件夹时什么都不写。
 pub fn export_notes(lib: &Library, folder: Option<&Path>, now: &str) -> Result<Report, Error> {
     export_notes_with(lib, folder, now, &|_| {})
+}
+
+fn start<'a>(
+    folder: Option<&'a Path>,
+    now: &'a str,
+    hook: &'a dyn Fn(&Path),
+) -> Result<Run<'a>, Error> {
+    let root = match folder {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => return Err(Error::NoFolder),
+    };
+    if !root.is_dir() {
+        return Err(Error::BadFolder(root.display().to_string()));
+    }
+    Ok(Run {
+        root,
+        now,
+        scan: scan(root),
+        seen: HashSet::new(),
+        claimed: HashSet::new(),
+        report: Report::default(),
+        hook,
+    })
 }
 
 /// 同上；`before_replace` 在每次替换文件前调用，测试用来模拟读者同时在改文件。
@@ -61,45 +88,49 @@ pub fn export_notes_with(
     now: &str,
     before_replace: &dyn Fn(&Path),
 ) -> Result<Report, Error> {
-    let root = match folder {
-        Some(p) if !p.as_os_str().is_empty() => p,
-        _ => return Err(Error::NoFolder),
-    };
-    if !root.is_dir() {
-        return Err(Error::BadFolder(root.display().to_string()));
-    }
-    let mut run = Run {
-        root,
-        now,
-        scan: scan(root),
-        seen: HashSet::new(),
-        claimed: HashSet::new(),
-        report: Report::default(),
-        hook: before_replace,
-    };
+    let mut run = start(folder, now, before_replace)?;
     run.all(lib)?;
+    run.vocab(lib)?;
+    run.collections(lib)?;
+    // 只有完整导出才清空「这次没有内容可写」的旧文件
+    run.empty_the_rest();
     Ok(run.report)
 }
 
-struct Run<'a> {
-    root: &'a Path,
-    now: &'a str,
-    scan: Scan,
+/// 把一个筛选结果导出成一篇汇总（`标注汇总/<名字>.md`），按文章分组，每条带出处。
+/// 同名汇总再次导出时更新同一个文件。其他文件不动。
+pub fn export_summary(
+    lib: &Library,
+    folder: Option<&Path>,
+    name: &str,
+    query: &AnnotationQuery,
+    now: &str,
+) -> Result<Report, Error> {
+    let mut run = start(folder, now, &|_| {})?;
+    let id = format!("summary/{}", name.trim());
+    run.summary(lib, &id, "标注汇总", name.trim(), query)?;
+    Ok(run.report)
+}
+
+pub(crate) struct Run<'a> {
+    pub(crate) root: &'a Path,
+    pub(crate) now: &'a str,
+    pub(crate) scan: Scan,
     /// 这次导出处理过的 duibao_id
-    seen: HashSet<String>,
+    pub(crate) seen: HashSet<String>,
     /// 这次已经分配出去的新路径（小写），避免两篇撞名
-    claimed: HashSet<String>,
-    report: Report,
-    hook: &'a dyn Fn(&Path),
+    pub(crate) claimed: HashSet<String>,
+    pub(crate) report: Report,
+    pub(crate) hook: &'a dyn Fn(&Path),
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Kind {
+pub(crate) enum Kind {
     Normal,
     Emptied,
 }
 
-fn all_rows(lib: &Library, q: &AnnotationQuery) -> Result<Vec<duibao_library::AnnotationRow>, Error> {
+pub(crate) fn all_rows(lib: &Library, q: &AnnotationQuery) -> Result<Vec<duibao_library::AnnotationRow>, Error> {
     let mut rows = Vec::new();
     loop {
         let page = lib.annotation_page(&AnnotationQuery {
@@ -157,7 +188,7 @@ impl Run<'_> {
     }
 
     /// 这个 id 现在的文件：读者移动、改名过的以现在的为准；没有就在 `dir` 下起一个没被占用的新名字。
-    fn path_for(&mut self, id: &str, dir: Option<&str>, stem: &str) -> PathBuf {
+    pub(crate) fn path_for(&mut self, id: &str, dir: Option<&str>, stem: &str) -> PathBuf {
         if let Some(found) = self.scan.files.get(id) {
             return found.path.clone();
         }
@@ -179,7 +210,7 @@ impl Run<'_> {
         unreachable!()
     }
 
-    fn write(&mut self, id: &str, path: &Path, plan: &dyn Fn(Option<&Front>) -> Plan, kind: Kind) {
+    pub(crate) fn write(&mut self, id: &str, path: &Path, plan: &dyn Fn(Option<&Front>) -> Plan, kind: Kind) {
         self.seen.insert(id.to_string());
         let existing = match read_existing(path) {
             Ok(e) => e,
@@ -337,7 +368,6 @@ impl Run<'_> {
                 Kind::Normal,
             );
         }
-        self.empty_the_rest();
         Ok(())
     }
 
@@ -352,9 +382,9 @@ impl Run<'_> {
             .collect();
         rest.sort_by(|a, b| a.1.path.cmp(&b.1.path));
         for (id, found) in rest {
-            let issue = match found.kind.as_str() {
-                "wsj-article" => false,
-                "wsj-issue" => true,
+            let kind = match found.kind.as_str() {
+                _ if id.starts_with("summary/") => continue, // 临时汇总，不随完整导出改动
+                k @ ("wsj-article" | "wsj-issue" | "wsj-vocab" | "wsj-summary") => k.to_string(),
                 _ => continue,
             };
             let plan = move |front: Option<&Front>| {
@@ -366,20 +396,32 @@ impl Run<'_> {
                         Some(format!("{date} {}", paper_label(&paper)))
                     })
                     .unwrap_or_default();
-                let mut head = vec![("highlights", "highlights: 0".to_string())];
-                if issue {
-                    head.insert(0, ("articles", "articles: 0".to_string()));
-                }
-                Plan {
-                    head,
-                    tags: Some(Vec::new()),
-                    tail: Vec::new(),
-                    block: if issue {
-                        empty_issue_block(&title)
-                    } else {
-                        empty_article_block(&title)
-                    },
-                }
+                let (head, tags, block) = match kind.as_str() {
+                    "wsj-article" => (
+                        vec![("highlights", "highlights: 0".to_string())],
+                        Some(Vec::new()),
+                        empty_article_block(&title),
+                    ),
+                    "wsj-issue" => (
+                        vec![
+                            ("articles", "articles: 0".to_string()),
+                            ("highlights", "highlights: 0".to_string()),
+                        ],
+                        Some(Vec::new()),
+                        empty_issue_block(&title),
+                    ),
+                    "wsj-vocab" => (
+                        vec![("words", "words: 0".to_string())],
+                        None,
+                        empty_vocab_block(),
+                    ),
+                    _ => (
+                        vec![("count", "count: 0".to_string())],
+                        None,
+                        empty_summary_block(&title),
+                    ),
+                };
+                Plan { head, tags, tail: Vec::new(), block }
             };
             self.write(&id, &found.path, &plan, Kind::Emptied);
         }

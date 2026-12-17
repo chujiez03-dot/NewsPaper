@@ -25,6 +25,8 @@ export async function call(command: string, args: Record<string, unknown>): Prom
       unchanged: 4,
       emptied: 0,
       annotations: 23,
+      words: 12,
+      collections: 2,
       skipped: location.search.includes("skip")
         ? [{ path: "2030-01-01 示例日报/A1 Harbor Lights.md", reason: "导出过程中这个文件被改动了，没有覆盖；下次导出会再处理" }]
         : [],

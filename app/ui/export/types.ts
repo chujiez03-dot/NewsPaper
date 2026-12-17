@@ -13,5 +13,7 @@ export type ExportReport = {
   unchanged: number;
   emptied: number;
   annotations: number;
+  words: number;
+  collections: number;
   skipped: Skipped[];
 };

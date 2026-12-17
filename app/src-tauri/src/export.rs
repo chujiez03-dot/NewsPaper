@@ -66,6 +66,31 @@ pub(crate) async fn set_export_folder(
     Ok(status_of(saved_folder(&lib)?))
 }
 
+/// 把汇总页当前的筛选结果导出成一篇 Markdown（`标注汇总/<名字>.md`）。
+#[tauri::command]
+pub(crate) async fn export_summary(
+    app: AppHandle,
+    name: String,
+    query: duibao_library::AnnotationQuery,
+) -> CmdResult<Report> {
+    if name.trim().is_empty() || name.chars().count() > 40 {
+        return Err("名字要 1 到 40 个字".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mutex = state.library.as_ref().map_err(|e| e.clone())?;
+        let lib = lock(mutex);
+        let folder = saved_folder(&lib)?;
+        let now = time::OffsetDateTime::now_utc()
+            .format(&time::format_description::well_known::Rfc3339)
+            .map_err(|e| e.to_string())?;
+        duibao_export::export_summary(&lib, folder.as_deref(), &name, &query, &now)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// 导出期间持有资料库的锁，其他读写会等一下；导出放到后台线程，不占界面。
 #[tauri::command]
 pub(crate) async fn export_obsidian(app: AppHandle) -> CmdResult<Report> {

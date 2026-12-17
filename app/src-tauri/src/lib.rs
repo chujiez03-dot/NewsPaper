@@ -149,6 +149,7 @@ pub fn run() {
             export::export_status,
             export::set_export_folder,
             export::export_obsidian,
+            export::export_summary,
             learn::lookup_word,
             learn::add_word,
             learn::remove_word,
