@@ -137,3 +137,30 @@ fn failed_import_commit_and_failed_move_back_report_both() {
         .unwrap_err();
     assert!(matches!(err, Error::RollbackFailed { .. }), "{err:?}");
 }
+
+/// 06：读不了标记的元数据时，`Path::exists` 会说「没有」；检查函数必须把错误报出来。
+#[cfg(windows)]
+#[test]
+fn an_unreadable_marker_is_an_error_not_an_absence() {
+    let (_dir, lib) = open();
+    let folder = lib.root().join("回收站/某期");
+    fs::create_dir_all(&folder).unwrap();
+    let marker = folder.join(".删除待确认");
+    fs::write(&marker, "x").unwrap();
+    let acl = |path: &Path, mode: &str, rule: &str| {
+        let out = std::process::Command::new("icacls")
+            .arg(path)
+            .args([mode, rule])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+    };
+    acl(&folder, "/deny", "*S-1-1-0:(RD)");
+    acl(&marker, "/deny", "*S-1-1-0:(RA)");
+    let seen = crate::trash::marker_present(&marker);
+    let exists = marker.exists();
+    acl(&folder, "/remove:d", "*S-1-1-0");
+    acl(&marker, "/remove:d", "*S-1-1-0");
+    assert!(!exists, "前提：exists() 把权限错误当成不存在");
+    assert!(seen.is_err(), "权限错误必须上报，不能当作没有标记");
+}

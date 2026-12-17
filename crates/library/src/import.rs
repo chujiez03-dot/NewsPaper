@@ -426,6 +426,7 @@ impl Library {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
             Err(e) => return Err(e.into()),
         };
+        let deleted_at = time::OffsetDateTime::now_utc().unix_timestamp();
         let mut moved = None;
         if present {
             let trash = self.root.join(TRASH_DIR);
@@ -434,7 +435,7 @@ impl Library {
             let target = paths::unused(&trash, &name);
             // 数据库提交确认之前，文件夹里放「待确认」标记（记着原位置）：回收站不会清理它，
             // 重启时据此核对数据库，该移回就移回。
-            crate::trash::write_pending(&source, &folder)?;
+            crate::trash::write_pending(&source, &folder, deleted_at)?;
             // 文件被占用时这里失败，事务回滚
             if let Err(e) = rename(&source, &target) {
                 crate::trash::clear_pending(&source);
@@ -460,8 +461,14 @@ impl Library {
             return Err(e.into());
         }
         if let Some(target) = &moved {
-            crate::trash::clear_pending(target);
-            crate::trash::write_stamp(target, time::OffsetDateTime::now_utc());
+            // 先确认新时间生效，再去掉待确认标记；写不成就留着标记，重启后继续
+            match crate::trash::write_stamp(target, deleted_at) {
+                Ok(()) => crate::trash::clear_pending(target),
+                Err(e) => eprintln!(
+                    "回收站：写时间记录失败，保留待确认标记 {}（{e}）",
+                    target.display()
+                ),
+            }
         }
         Ok(moved)
     }
