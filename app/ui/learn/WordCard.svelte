@@ -1,5 +1,6 @@
 <!-- 查词卡：选中一个英文词后弹出。词条在本机词典里查，不联网。 -->
 <script lang="ts">
+  import Icon from "../icons/Icon.svelte";
   import { onMount } from "svelte";
   import { place, type Anchor } from "../annotate/dom.ts";
   import * as api from "./api.ts";
@@ -82,7 +83,7 @@
   <div class="head">
     <strong lang="en">{lemma}</strong>
     {#if entry?.phonetic}<span class="muted" lang="en">/{entry.phonetic}/</span>{/if}
-    <button class="close" aria-label="关闭" onclick={close}>×</button>
+    <button class="close" aria-label="关闭" onclick={close}><Icon name="close" /></button>
   </div>
 
   {#if error}
@@ -101,7 +102,7 @@
     {/if}
     <div class="tags">
       <span class="tag">{FREQUENCY[entry.frequency]}</span>
-      {#if entry.collins}<span class="tag" title="柯林斯星级">{"★".repeat(entry.collins)}</span>{/if}
+      {#if entry.collins}<span class="tag" title="柯林斯星级">{#each { length: entry.collins } as _, i (i)}<Icon name="star" size="0.9em" filled />{/each}</span>{/if}
       {#each entry.exams as exam (exam)}<span class="tag">{exam}</span>{/each}
       {#if record}<span class="muted">查过 {record.lookup_count} 次</span>{/if}
     </div>

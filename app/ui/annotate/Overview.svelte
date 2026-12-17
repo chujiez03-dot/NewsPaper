@@ -1,5 +1,6 @@
 <!-- 标注汇总页：筛选在后端查，一页 50 条。 -->
 <script lang="ts">
+  import EmptyState from "../icons/EmptyState.svelte";
   import { onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import * as api from "./api.ts";
@@ -274,7 +275,11 @@
     {/if}
 
     {#if data && !data.total}
-      <p>{deleted ? "没有符合条件的已删除标注。" : "没有符合条件的标注。"}</p>
+      <EmptyState
+        kind="mark"
+        title={deleted ? "没有已删除的标注" : "没有符合条件的标注"}
+        hint={deleted ? "" : "换个筛选条件试试。"}
+      />
     {/if}
     <ul>
       {#each items as row (row.annotation.id)}

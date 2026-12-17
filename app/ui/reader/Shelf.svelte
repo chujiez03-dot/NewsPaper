@@ -1,4 +1,6 @@
 <script lang="ts">
+  import EmptyState from "../icons/EmptyState.svelte";
+  import Icon from "../icons/Icon.svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { fileSrc } from "./api.ts";
   import { dayName, shelfRows, splitShelf, type OpenGroups, type ShelfRow } from "./shelf.ts";
@@ -94,7 +96,7 @@
             </button>
           {/if}
           {#if !issues.length}
-            <p>还没有报纸。点「导入报纸」，或把 PDF 拖进窗口。</p>
+            <div class="full"><EmptyState kind="paper" title="书架上还没有报纸" hint="点「导入报纸」，或把 PDF 拖进窗口。" /></div>
           {/if}
         </div>
       {:else if r.type === "latest"}
@@ -131,7 +133,7 @@
           aria-expanded={r.open}
           onclick={() => setOpen({ ...open, [r.key]: !r.open })}
         >
-          <span aria-hidden="true">{r.open ? "▾" : "▸"}</span>
+          <Icon name={r.open ? "down" : "right"} />
           {r.name}
           <span class="muted">{r.count} 期</span>
         </button>
@@ -259,6 +261,9 @@
   .issue .cover {
     flex: 0 0 60px;
     height: 84px;
+  }
+  .full {
+    flex-basis: 100%;
   }
   .clip {
     overflow: hidden;

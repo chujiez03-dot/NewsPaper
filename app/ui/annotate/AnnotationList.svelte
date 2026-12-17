@@ -1,5 +1,6 @@
 <!-- 右侧抽屉：本篇和本期笔记、本篇标注。已失效的单独列出，原文片段保留在这里。 -->
 <script lang="ts">
+  import EmptyState from "../icons/EmptyState.svelte";
   import { markCss } from "./paint.ts";
   import { isMark, type Mark, type Note } from "./types.ts";
 
@@ -97,7 +98,7 @@
     {@render noteGroup("本期笔记", "issue", issueNotes)}
     <h3>划线</h3>
     {#if !live.length && !stale.length && !orphans.length}
-      <p>还没有标注。选中正文里的文字就能上色。</p>
+      <EmptyState kind="mark" title="这篇还没有划线" hint="选中正文里的文字就能上色。" />
     {/if}
     <ul>
       {#each live as mark (mark.id)}{@render item(mark, true)}{/each}

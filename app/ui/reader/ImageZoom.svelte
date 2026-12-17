@@ -1,5 +1,6 @@
 <!-- 插图全屏查看：适应窗口、放大缩小、拖动。关掉时释放图片。 -->
 <script lang="ts">
+  import Icon from "../icons/Icon.svelte";
   import { onMount } from "svelte";
   import { clampScale, SCALE } from "./original.ts";
 
@@ -64,7 +65,7 @@
     <button onclick={() => zoomBy(SCALE.step)}>放大</button>
     <button onclick={() => (scale = null)} disabled={scale === null}>适应窗口</button>
     <button onclick={original}>看原版这一版</button>
-    <button class="primary close" onclick={close}>✕ 关闭</button>
+    <button class="primary close" onclick={close}><Icon name="close" /> 关闭</button>
   </div>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div

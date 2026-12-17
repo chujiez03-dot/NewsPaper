@@ -1,5 +1,6 @@
 <!-- 生词本：列表、搜索、跳回原文、复习。 -->
 <script lang="ts">
+  import EmptyState from "../icons/EmptyState.svelte";
   import { onMount } from "svelte";
   import * as api from "./api.ts";
   import type { Grade, VocabContext, VocabItem, VocabPage } from "./types.ts";
@@ -147,7 +148,11 @@
       </div>
 
       {#if data && !data.total}
-        <p>{keyword ? "没有符合的生词。" : "生词本是空的。读文章时选中一个词，点「查词」再加入。"}</p>
+        <EmptyState
+          kind="word"
+          title={keyword ? "没有符合的生词" : "生词本还是空的"}
+          hint={keyword ? "换个关键词试试。" : "读文章时选中一个词，点「查词」再加入。"}
+        />
       {/if}
       <ul>
         {#each data?.items ?? [] as item (item.word.id)}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../icons/Icon.svelte";
   import { onMount } from "svelte";
   import SettingsPanel from "./SettingsPanel.svelte";
   import { FONT, isDark, toggleNight, type Settings, type Theme } from "./settings.ts";
@@ -52,7 +53,7 @@
 </script>
 
 <header class:faded={idle && !panel}>
-  {#if back}<button onclick={back}>← {backLabel}</button>{/if}
+  {#if back}<button onclick={back}><Icon name="back" /> {backLabel}</button>{/if}
   {#if toToc}<button onclick={toToc}>目录</button>{/if}
   {#if sidebar}
     <button aria-pressed={sidebar.open} title="Ctrl+B" onclick={sidebar.toggle}>

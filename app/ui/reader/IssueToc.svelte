@@ -1,5 +1,6 @@
 <!-- 本期目录：目录页右栏和阅读时的侧栏共用。按栏目分组，可折叠；上下键选择，Enter 打开。 -->
 <script lang="ts">
+  import Icon from "../icons/Icon.svelte";
   import { onMount, untrack } from "svelte";
   import type { SvelteSet } from "svelte/reactivity";
   import { sidebarRows, stepRow, type SidebarRow } from "./sidebar.ts";
@@ -106,7 +107,7 @@
             lang="en"
             onclick={() => toggle(r.name)}
           >
-            <span aria-hidden="true">{r.open ? "▾" : "▸"}</span>
+            <Icon name={r.open ? "down" : "right"} />
             <span class="title">{r.name}</span>
             <span class="page">{r.count}</span>
           </button>

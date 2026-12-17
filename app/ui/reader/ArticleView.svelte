@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../icons/Icon.svelte";
   import { onMount, tick } from "svelte";
   import Annotator from "../annotate/Annotator.svelte";
   import { fileSrc, saveProgress } from "./api.ts";
@@ -336,7 +337,7 @@
 <div class="view" class:paged {onwheel}>
 <div class="frame">
 {#if paged}
-  <button class="edge" aria-label="上一页" onclick={() => turn(-1)} disabled={page <= 0}>‹</button>
+  <button class="edge" aria-label="上一页" onclick={() => turn(-1)} disabled={page <= 0}><Icon name="left" size="1em" /></button>
 {/if}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="scroller" tabindex="0" bind:this={scroller} onscroll={remember}>
@@ -349,7 +350,7 @@
     </p>
     {#if article.confidence < 0.7}
       <p class="warning" lang="zh-CN">
-        ● 排版可能有误，可对照原版。
+        <Icon name="dot" size="0.7em" /> 排版可能有误，可对照原版。
         <button onclick={() => openOriginal()}>看原版</button>
       </p>
     {/if}
@@ -378,9 +379,11 @@
         {/if}
         <div class="tools" lang="zh-CN">
           <button onclick={() => void copy(p.id, p.text)}>
+            <Icon name={copied === p.id ? "check" : "copy"} />
             {copied === p.id ? "已复制" : "复制"}
           </button>
           <button onclick={() => toggleBookmark(p.id)}>
+            <Icon name="bookmark" filled={bookmarked.has(p.id)} />
             {bookmarked.has(p.id) ? "删书签" : "加书签"}
           </button>
         </div>
@@ -393,7 +396,7 @@
   </article>
 </div>
 {#if paged}
-  <button class="edge" aria-label="下一页" onclick={() => turn(1)} disabled={page >= pages - 1}>›</button>
+  <button class="edge" aria-label="下一页" onclick={() => turn(1)} disabled={page >= pages - 1}><Icon name="right" size="1em" /></button>
 {/if}
 </div>
 {#if paged}

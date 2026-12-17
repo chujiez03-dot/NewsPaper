@@ -1,5 +1,6 @@
 <!-- 笔记框：同一处切换编辑和预览。停顿 3 秒自动保存，关闭、换文章、关窗口时也保存。 -->
 <script lang="ts">
+  import Icon from "../icons/Icon.svelte";
   import { onMount } from "svelte";
   import * as api from "./api.ts";
   import { autosaver, type SaveState } from "./autosave.ts";
@@ -156,7 +157,7 @@
 
   <div class="row tags">
     {#each tags as tag (tag)}
-      <button title="去掉这个标签" onclick={() => removeTag(tag)}>#{tag} ×</button>
+      <button title="去掉这个标签" onclick={() => removeTag(tag)}>#{tag} <Icon name="close" size="0.9em" /></button>
     {/each}
     <input
       aria-label="添加标签"

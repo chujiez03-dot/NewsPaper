@@ -1,5 +1,6 @@
 <!-- 拆句卡片：原句始终在最上面，拆分结果在下面，可以一键收起。规则版，不联网。 -->
 <script lang="ts">
+  import Icon from "../icons/Icon.svelte";
   import { onMount } from "svelte";
   import { place, type Anchor } from "../annotate/dom.ts";
   import * as api from "./api.ts";
@@ -48,7 +49,7 @@
 >
   <div class="head">
     <strong>拆句</strong>
-    <button class="close" aria-label="关闭" onclick={close}>×</button>
+    <button class="close" aria-label="关闭" onclick={close}><Icon name="close" /></button>
   </div>
 
   <p class="original" lang="en" aria-label="原句">{text}</p>

@@ -1,5 +1,6 @@
 <!-- 设置面板。排版项在「只改这一期」打开时写到单期设置里。 -->
 <script lang="ts">
+  import Icon from "../icons/Icon.svelte";
   import {
     DEFAULTS,
     FONT,
@@ -64,7 +65,7 @@
         aria-pressed={current === item.id}
         onclick={() => pick(item.id)}
       >
-        {current === item.id ? "✓ " : ""}{item.name}
+        {#if current === item.id}<Icon name="check" />{/if} {item.name}
       </button>
     {/each}
   </div>

@@ -1,5 +1,6 @@
 <!-- 翻译卡片：原文在上，译文在下。只发选中的这段文字。 -->
 <script lang="ts">
+  import Icon from "../icons/Icon.svelte";
   import { place, type Anchor } from "../annotate/dom.ts";
   import AiResult from "./AiResult.svelte";
 
@@ -30,7 +31,7 @@
 >
   <div class="head">
     <strong>翻译</strong>
-    <button class="close" aria-label="关闭" onclick={close}>×</button>
+    <button class="close" aria-label="关闭" onclick={close}><Icon name="close" /></button>
   </div>
   <p class="original" lang="en">{text}</p>
   <AiResult purpose="translate" {articleId} {text} auto />

@@ -1,5 +1,6 @@
 <!-- 书签页：按添加时间倒序。 -->
 <script lang="ts">
+  import EmptyState from "../icons/EmptyState.svelte";
   import type { BookmarkView } from "./types.ts";
   import VirtualList, { type ListMemory } from "./VirtualList.svelte";
 
@@ -28,7 +29,7 @@
       {#if !r.bookmark}
         <h1>书签</h1>
         {#if !bookmarks.length}
-          <p>还没有书签。读文章时点段落旁的「加书签」，或按 Ctrl+D。</p>
+          <EmptyState kind="bookmark" title="书签夹还是空的" hint="读文章时点段落旁的「加书签」，或按 Ctrl+D。" />
         {/if}
       {:else}
         {@const b = r.bookmark}

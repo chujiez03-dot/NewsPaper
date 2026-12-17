@@ -100,6 +100,11 @@ input[type="range"],
 progress {
   accent-color: var(--accent);
 }
+/* 细滚动条，只用墨色，不占太多宽度 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 60%, transparent) transparent;
+}
 /* 分隔线 */
 hr {
   border: 0;
@@ -124,9 +129,22 @@ select {
 button:hover:not(:disabled) {
   border-color: var(--muted);
 }
+button:active:not(:disabled) {
+  background: var(--line);
+}
 button:disabled {
   opacity: 0.45;
-  cursor: default;
+  cursor: not-allowed;
+}
+select:hover:not(:disabled),
+input:hover:not(:disabled, [type="checkbox"], [type="radio"]),
+textarea:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+input:disabled,
+textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 button:focus-visible,
 select:focus-visible,
@@ -144,6 +162,10 @@ button.primary {
 }
 button.primary:hover:not(:disabled) {
   border-color: var(--fg);
+}
+button.primary:active:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(0.9);
 }
 ::selection {
   background: var(--accent);
