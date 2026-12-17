@@ -48,7 +48,7 @@
     background: var(--bg);
     border: 1px solid var(--line);
     border-radius: 10px;
-    box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
+    border-color: var(--muted);
     font-size: 1.05em;
   }
   .head {

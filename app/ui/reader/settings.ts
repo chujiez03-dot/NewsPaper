@@ -22,7 +22,7 @@ export const MARGINS = [
   { id: "wide", name: "宽", column: 26, gutter: 48 },
 ] as const;
 export const FONTS = [
-  { id: "serif", name: "衬线体", css: 'Georgia, "Times New Roman", "Microsoft YaHei", serif', scale: 1 },
+  { id: "serif", name: "衬线体", css: '"Source Serif 4", Georgia, "Times New Roman", "Microsoft YaHei UI", "Microsoft YaHei", serif', scale: 1 },
   { id: "sans", name: "无衬线体", css: 'Arial, "Microsoft YaHei", sans-serif', scale: 1 },
   { id: "system", name: "系统大字体", css: 'system-ui, "Segoe UI", "Microsoft YaHei", sans-serif', scale: 1.15 },
 ] as const;

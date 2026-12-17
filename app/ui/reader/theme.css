@@ -1,42 +1,67 @@
-/* 四种主题。对比度按 WCAG AA。 */
+/* 设计变量与四种主题。换主题只换变量。
+   纸色底、墨色字，强调色只有一个（墨蓝）。对比度由 contrast.test.ts 检查：
+   正文 ≥ 7:1，强调色文字 ≥ 7:1（面板上 ≥ 4.5:1）。 */
+:root {
+  /* 与主题无关的量 */
+  --font-serif: "Source Serif 4", Georgia, "Times New Roman", "Microsoft YaHei UI", "Microsoft YaHei", serif;
+  --font-ui: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --radius: 6px;
+  --radius-lg: 8px;
+  --dur: 150ms;
+  --target: 44px;
+  --focus: 2px solid var(--accent);
+}
 :root,
 :root[data-theme="light"] {
-  --bg: #ffffff;
-  --panel: #f1f1ef;
-  --fg: #1c1c1c;
-  --muted: #55585c;
-  --line: #c9c9c5;
-  --accent: #0b57a4;
-  --warn: #8a5e00;
+  --bg: #fbf9f4;
+  --panel: #f1eee6;
+  --fg: #1f1f1f;
+  --muted: #4b4a46;
+  --line: #d3cec1;
+  --accent: #1f3a68;
+  --accent-fg: #fbf9f4;
+  --warn: #7a4b00;
+  --scrim: rgb(31 31 31 / 0.4);
   color-scheme: light;
 }
 :root[data-theme="sepia"] {
-  --bg: #f6ecd4;
-  --panel: #ecdfc0;
-  --fg: #2e2618;
-  --muted: #5d5039;
-  --line: #c9b791;
-  --accent: #7a3f07;
-  --warn: #7d5200;
+  --bg: #f3ead3;
+  --panel: #e9ddbd;
+  --fg: #2a2216;
+  --muted: #4f442f;
+  --line: #cbbb92;
+  --accent: #1f3a68;
+  --accent-fg: #f3ead3;
+  --warn: #6e4400;
+  --scrim: rgb(42 34 22 / 0.45);
 }
 :root[data-theme="dark"] {
-  --bg: #1d1f22;
-  --panel: #292c30;
-  --fg: #dcdcda;
-  --muted: #a8acb1;
-  --line: #464a50;
-  --accent: #8cbcf0;
+  --bg: #1a1b1d;
+  --panel: #242628;
+  --fg: #e6e4de;
+  --muted: #b4b2ab;
+  --line: #45474b;
+  --accent: #a8c3ee;
+  --accent-fg: #14161a;
   --warn: #e0b04a;
+  --scrim: rgb(0 0 0 / 0.55);
   color-scheme: dark;
 }
 :root[data-theme="black"] {
   --bg: #000000;
   --panel: #0e0e0e;
   --fg: #ffffff;
-  --muted: #c4c4c4;
-  --line: #6a6a6a;
-  --accent: #ffd84d;
-  --warn: #ffb000;
+  --muted: #cacaca;
+  --line: #666666;
+  --accent: #b3caf2;
+  --accent-fg: #000000;
+  --warn: #ffb84d;
+  --scrim: rgb(0 0 0 / 0.7);
   color-scheme: dark;
 }
 html,
@@ -48,21 +73,31 @@ body,
 body {
   background: var(--bg);
   color: var(--fg);
-  font-family: "Microsoft YaHei", system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 18px;
   overflow: hidden;
 }
+a {
+  color: var(--accent);
+}
 button,
 select {
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--target);
+  min-height: var(--target);
   padding: 6px 14px;
   font: inherit;
   color: var(--fg);
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   cursor: pointer;
+  transition:
+    background-color var(--dur),
+    border-color var(--dur),
+    color var(--dur);
+}
+button:hover:not(:disabled) {
+  border-color: var(--muted);
 }
 button:disabled {
   opacity: 0.45;
@@ -70,17 +105,34 @@ button:disabled {
 }
 button:focus-visible,
 select:focus-visible,
-input:focus-visible {
-  outline: 3px solid var(--accent);
+input:focus-visible,
+textarea:focus-visible {
+  outline: var(--focus);
   outline-offset: 2px;
 }
+/* 主按钮：墨蓝实心 */
 button.primary {
-  border: 2px solid var(--accent);
-  color: var(--accent);
-  font-weight: bold;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
 }
-/* 低内存或用户关掉动画时 */
+button.primary:hover:not(:disabled) {
+  border-color: var(--fg);
+}
+::selection {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+/* 低内存或用户关掉动画时；系统要求减少动画时也一样 */
 :root[data-motion="off"] * {
   animation: none !important;
   transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

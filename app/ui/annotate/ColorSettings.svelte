@@ -130,7 +130,7 @@
     border-radius: 12px;
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.45);
+    background: var(--scrim);
   }
   header {
     display: flex;

@@ -401,7 +401,7 @@
     inset: 0;
     z-index: 15;
     display: flex;
-    background: rgb(0 0 0 / 0.4);
+    background: var(--scrim);
   }
   .box {
     margin: auto;

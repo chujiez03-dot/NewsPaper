@@ -475,21 +475,54 @@
   article :global(:is(p, h2, blockquote, ul)) {
     margin-block: var(--reader-para-gap, 1em);
   }
+  /* 中文夹在英文正文里时行高不低于 1.8 */
+  article :global(:lang(zh)) {
+    line-height: max(1.8, var(--reader-line-height, 1.6));
+  }
+  article :global(p) {
+    text-wrap: pretty;
+  }
   h1 {
+    margin-block: 0.4em 0.3em;
     line-height: 1.25;
     font-size: 1.6em;
+    font-weight: 600;
+    text-wrap: balance;
   }
   h2 {
     font-size: 1.15em;
+    font-weight: 600;
+    line-height: 1.35;
+    text-wrap: balance;
   }
   .subtitle {
     font-size: 1.1em;
     font-style: italic;
+    color: var(--muted);
   }
-  .meta,
+  /* 作者行：小字、略加字距，下面一条细线与正文隔开 */
+  .meta {
+    margin-block: 0.4em 1.2em;
+    padding-bottom: 0.7em;
+    border-bottom: 1px solid var(--line);
+    font-family: var(--font-ui);
+    font-size: 0.7em;
+    letter-spacing: 0.04em;
+    line-height: 1.5;
+    color: var(--muted);
+  }
   figcaption {
+    margin-top: 0.4em;
     color: var(--muted);
     font-size: 0.8em;
+    font-style: italic;
+    line-height: 1.5;
+  }
+  blockquote {
+    margin-inline: 0;
+    padding-left: 1em;
+    border-left: 2px solid var(--line);
+    font-style: italic;
   }
   figure {
     margin: 1em 0;
@@ -507,7 +540,10 @@
     text-align: center;
     color: var(--accent);
     border-block: 2px solid var(--accent);
-    font-weight: bold;
+    font-family: var(--font-ui);
+    font-size: 0.7em;
+    letter-spacing: 0.04em;
+    font-weight: 600;
     animation: fade 1s 5s forwards;
   }
   @keyframes fade {
@@ -534,8 +570,8 @@
     display: none;
     justify-content: flex-end;
     gap: 8px;
-    font-family: "Microsoft YaHei", system-ui, sans-serif;
-    font-size: 18px;
+    font-family: var(--font-ui);
+    font-size: 16px;
     white-space: nowrap;
     /* 跨段选文字时不把按钮上的字带进去 */
     user-select: none;
@@ -543,6 +579,9 @@
   .block.active .tools,
   .block.always .tools {
     display: flex;
+  }
+  .tools button {
+    background: var(--bg);
   }
   /* 宽窗口：放在段落右侧的留白里，出现时不挤动正文 */
   @container (min-width: 900px) {
