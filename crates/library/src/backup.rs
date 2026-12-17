@@ -74,6 +74,8 @@ fn check_notes(notes: &Path, root: &Path) -> Result<PathBuf> {
             notes.display()
         )));
     }
+    // 能认出路径不等于能读：顶层列不出来就在写任何文件之前拒绝
+    fs::read_dir(&actual).map_err(unusable)?;
     let root = fs::canonicalize(root)?;
     let backups = root.join(DIR);
     if root.starts_with(&actual) || actual.starts_with(&backups) {
@@ -90,11 +92,21 @@ impl Library {
         // 先核对，再写任何文件：核对不过不能留下半成品，也不能淘汰旧备份
         let default = self.root.join("笔记");
         fs::create_dir_all(self.root.join(DIR))?;
-        let skip = match notes {
-            Some(notes) => check_notes(notes, &self.root)?,
-            None => fs::canonicalize(self.root.join(DIR))?,
+        // 默认的和用户指定的笔记文件夹走同一套核对；只有默认文件夹确实不存在才跳过笔记。
+        // 链接断了、读不了属性，都不算「不存在」。
+        let (notes, skip) = match notes {
+            Some(notes) => (Some(notes), check_notes(notes, &self.root)?),
+            None => match crate::trash::marker_present(&default) {
+                Ok(false) => (None, fs::canonicalize(self.root.join(DIR))?),
+                Ok(true) => (Some(default.as_path()), check_notes(&default, &self.root)?),
+                Err(e) => {
+                    return Err(Error::Invalid(format!(
+                        "笔记文件夹不可用（{}）：{e}",
+                        default.display()
+                    )));
+                }
+            },
         };
-        let (notes, explicit) = (notes.unwrap_or(&default), notes.is_some());
         let dir = self.root.join(DIR);
         let stamp = now.format(stamp_format()).expect("时间格式");
         let target = dir.join(format!("{PREFIX}{stamp}.zip"));
@@ -102,19 +114,28 @@ impl Library {
         let partial = dir.join("backup.zip.tmp");
         let _ = fs::remove_file(&snapshot);
 
-        // VACUUM INTO 得到一致的单文件副本，不受 WAL 影响
-        self.conn
-            .execute("VACUUM INTO ?1", [snapshot.to_string_lossy()])?;
-        let mut zip = ZipWriter::new(File::create(&partial)?);
-        let options = SimpleFileOptions::default();
-        zip.start_file("library.db", options)?;
-        io::copy(&mut File::open(&snapshot)?, &mut zip)?;
-        if explicit || notes.is_dir() {
-            add_dir(&mut zip, notes, "笔记", options, &skip)?;
+        // 打包中途出错，清掉自己留下的临时文件；旧备份原样保留
+        let built = (|| -> Result<()> {
+            // VACUUM INTO 得到一致的单文件副本，不受 WAL 影响
+            self.conn
+                .execute("VACUUM INTO ?1", [snapshot.to_string_lossy()])?;
+            let mut zip = ZipWriter::new(File::create(&partial)?);
+            let options = SimpleFileOptions::default();
+            zip.start_file("library.db", options)?;
+            io::copy(&mut File::open(&snapshot)?, &mut zip)?;
+            if let Some(notes) = notes {
+                add_dir(&mut zip, notes, "笔记", options, &skip)?;
+            }
+            zip.finish()?;
+            fs::remove_file(&snapshot)?;
+            fs::rename(&partial, &target)?;
+            Ok(())
+        })();
+        if let Err(e) = built {
+            let _ = fs::remove_file(&snapshot);
+            let _ = fs::remove_file(&partial);
+            return Err(e);
         }
-        zip.finish()?;
-        fs::remove_file(&snapshot)?;
-        fs::rename(&partial, &target)?;
 
         let all = existing(&dir)?;
         for (old, _) in all.iter().take(all.len().saturating_sub(KEEP)) {

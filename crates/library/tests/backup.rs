@@ -112,3 +112,95 @@ fn a_notes_folder_inside_the_library_is_still_allowed() {
     fs::write(notes.join("a.md"), "内容").unwrap();
     assert!(lib.backup_now(Some(&notes)).is_ok());
 }
+
+#[cfg(windows)]
+fn acl(path: &std::path::Path, mode: &str, rule: &str) {
+    let out = std::process::Command::new("icacls")
+        .arg(path)
+        .args([mode, rule])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "icacls 失败");
+}
+
+fn tmp_files(backups: &std::path::Path) -> Vec<String> {
+    names(backups)
+        .into_iter()
+        .filter(|n| n.ends_with(".tmp"))
+        .collect()
+}
+
+/// 14：默认的「笔记」是个断了的目录联接（外置盘拔了）：不能当作「没有笔记」备份成功。
+#[cfg(windows)]
+#[test]
+fn a_dangling_default_notes_folder_fails_the_backup() {
+    let (dir, lib) = open();
+    let backups = with_old_backups(&lib);
+    for day in 4..=8 {
+        fs::write(
+            backups.join(format!("读报备份-2020010{day}-000000.zip")),
+            "x",
+        )
+        .unwrap();
+    }
+    let before = names(&backups);
+    let target = dir.path().join("外置盘/笔记");
+    fs::create_dir_all(&target).unwrap();
+    let link = lib.root().join("笔记");
+    let out = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link.to_string_lossy().replace('/', "\\"))
+        .arg(target.to_string_lossy().replace('/', "\\"))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "mklink 失败：{} {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    fs::remove_dir(&target).unwrap(); // 外置盘拔走
+
+    assert!(lib.backup_now(None).is_err());
+    assert!(lib.backup_if_due(None).is_err());
+    assert_eq!(
+        names(&backups),
+        before,
+        "完整的旧备份不能被淘汰，也不能多出文件"
+    );
+}
+
+/// 15：打包到一半读不了子目录：不能留下临时文件。
+#[cfg(windows)]
+#[test]
+fn a_failure_while_packing_cleans_up_its_temporary_files() {
+    let (dir, lib) = open();
+    let backups = with_old_backups(&lib);
+    let before = names(&backups);
+    let notes = dir.path().join("笔记盘");
+    let locked = notes.join("锁住的子目录");
+    fs::create_dir_all(&locked).unwrap();
+    fs::write(notes.join("a.md"), "内容").unwrap();
+    acl(&locked, "/deny", "*S-1-1-0:(RD)");
+    let result = lib.backup_now(Some(&notes));
+    acl(&locked, "/remove:d", "*S-1-1-0");
+    assert!(result.is_err());
+    assert_eq!(tmp_files(&backups), Vec::<String>::new(), "留下了临时文件");
+    assert_eq!(names(&backups), before);
+}
+
+/// 15：顶层笔记目录本身不能列出：在写任何文件之前就拒绝。
+#[cfg(windows)]
+#[test]
+fn a_notes_folder_that_cannot_be_listed_is_refused_up_front() {
+    let (dir, lib) = open();
+    let backups = with_old_backups(&lib);
+    let before = names(&backups);
+    let notes = dir.path().join("不能列出的笔记");
+    fs::create_dir_all(&notes).unwrap();
+    acl(&notes, "/deny", "*S-1-1-0:(RD)");
+    let result = lib.backup_now(Some(&notes));
+    acl(&notes, "/remove:d", "*S-1-1-0");
+    assert!(result.is_err());
+    assert_eq!(names(&backups), before);
+}
