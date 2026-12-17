@@ -147,8 +147,8 @@ pub fn analyze(meta: &IssueMeta, pages: &[PageDocument], cropper: &mut dyn Cropp
             }
         });
 
-        // 填字游戏的提示语不是文章
-        if is_clue_list(&paragraphs) {
+        // 填字游戏的提示语不是文章：题号占比高，而且同版确实印着填字的 Across / Down
+        if is_clue_list(&paragraphs) && story.parts.iter().any(|p| has_puzzle(news[p.page])) {
             continue;
         }
         let mut figures_out: Vec<Figure> = Vec::new();
@@ -264,7 +264,17 @@ pub fn analyze(meta: &IssueMeta, pages: &[PageDocument], cropper: &mut dyn Cropp
     }
 }
 
-/// 出现在 3 个以上版面的字体族。
+/// 版面上单独成行的 Across 和 Down 是填字游戏的提示语标题。
+fn has_puzzle(page: &PageDocument) -> bool {
+    let has = |word: &str| {
+        page.blocks.iter().flat_map(|b| &b.lines).any(|l| {
+            let t: String = l.spans.iter().map(|s| s.text.as_str()).collect();
+            t.trim() == word
+        })
+    };
+    has("Across") && has("Down")
+}
+
 /// 填字提示语：大量单独的 1–2 位题号夹在短句之间（实测 18%–23%，文章最高约 6%）。
 fn is_clue_list(paragraphs: &[duibao_contracts::article::Paragraph]) -> bool {
     let words = paragraphs.iter().flat_map(|p| p.text.split_whitespace());
@@ -276,6 +286,7 @@ fn is_clue_list(paragraphs: &[duibao_contracts::article::Paragraph]) -> bool {
     numbers >= 10 && numbers * 100 > all * 12
 }
 
+/// 出现在 3 个以上版面的字体族。
 fn editorial_families(pages: &[lines::PageLines]) -> HashSet<String> {
     let mut seen: HashMap<&str, HashSet<usize>> = HashMap::new();
     for (i, p) in pages.iter().enumerate() {

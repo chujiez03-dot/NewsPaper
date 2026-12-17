@@ -520,19 +520,34 @@ fn quoted_pull_quote_under_a_headline_is_not_a_headline() {
     assert!(out.articles[0].paragraphs.iter().all(|p| p.text != quote));
 }
 
-#[test]
-fn numbered_clue_list_is_not_an_article() {
-    let [left, _, right] = COLUMNS;
+fn clue_page(with_markers: bool) -> Layout {
+    let [left, right, _] = COLUMNS;
     let clues: Vec<String> = (1..=14)
-        .map(|n| format!("{n} Spill the beans {} Lead the way", n + 20))
+        .map(|n| format!("harbor ranked {n} among the {} biggest firms in {}{}", n + 20, n + 40, if n == 14 { "." } else { "" }))
         .collect();
     let mut lines = vec![
-        headline("Changes at the Harbor", left),
-        headline("The Daily Puzzle | Edited by Nobody", right),
+        line("Harbor Plan Moves", left, 80.0, 108.0, "EscrowBanner", 16.0),
+        line("Daily Puzzle Corner", right, 80.0, 108.0, "EscrowBanner", 16.0),
     ];
-    lines.extend(column(&filler("harbor", 14), left, 130.0));
-    lines.extend(column(&clues, right, 130.0));
-    let out = run(&[page(0, "X1", lines)]);
+    if with_markers {
+        lines.push(line("Across", right, 99.0, WIDTH, "ExchangeBook", 8.4));
+        lines.push(line("Down", right, 108.0, WIDTH, "ExchangeBook", 8.4));
+    }
+    lines.extend(column(&filler("harbor", 14), left, 110.0));
+    lines.extend(column(&clues, right, 110.0));
+    run(&[page(0, "X1", lines)])
+}
+
+#[test]
+fn numbered_clue_list_with_puzzle_markers_is_not_an_article() {
+    let out = clue_page(true);
     assert_eq!(out.articles.len(), 1);
-    assert_eq!(out.articles[0].title, "Changes at the Harbor");
+    assert_eq!(out.articles[0].title, "Harbor Plan Moves");
+}
+
+#[test]
+fn number_heavy_article_without_puzzle_markers_is_kept() {
+    // 榜单、数据表之类数字很多的文章，没有 Across / Down 就不能删
+    let out = clue_page(false);
+    assert_eq!(out.articles.len(), 2);
 }
