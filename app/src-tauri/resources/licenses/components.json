@@ -1,0 +1,44 @@
+[
+  {
+    "name": "PDFium",
+    "version": "chromium/8179 (160.0.8179.0)",
+    "license": "BSD-3-Clause / Apache-2.0（含其自带组件）",
+    "use": "读取 PDF",
+    "file": "licenses/pdfium"
+  },
+  {
+    "name": "ECDICT",
+    "version": "39cfb96",
+    "license": "MIT",
+    "use": "英汉词典数据",
+    "file": "ECDICT-LICENSE.txt"
+  },
+  {
+    "name": "Source Serif 4",
+    "version": "latin 子集",
+    "license": "SIL OFL 1.1",
+    "use": "正文字体",
+    "file": "SourceSerif4-OFL.txt"
+  },
+  {
+    "name": "Rust 依赖（共 260 个）",
+    "version": "",
+    "license": "多为 MIT / Apache-2.0",
+    "use": "应用后端",
+    "file": "THIRD-PARTY-RUST.txt"
+  },
+  {
+    "name": "前端依赖（共 10 个）",
+    "version": "",
+    "license": "多为 MIT",
+    "use": "应用界面",
+    "file": "THIRD-PARTY-NPM.txt"
+  },
+  {
+    "name": "Microsoft Edge WebView2 运行时",
+    "version": "",
+    "license": "Microsoft 软件许可条款",
+    "use": "显示界面（安装包内置离线安装程序）",
+    "file": "WEBVIEW2.txt"
+  }
+]

@@ -1,0 +1,8 @@
+Microsoft Edge WebView2 运行时
+
+读报 用 Microsoft Edge WebView2 运行时显示界面。运行时由 Microsoft 提供，
+适用 Microsoft 的软件许可条款（随安装程序显示，也可在
+https://developer.microsoft.com/microsoft-edge/webview2/ 查看）。
+
+安装包内置了 WebView2 的离线安装程序：如果这台电脑上还没有 WebView2，
+安装读报时会自动装上，不需要联网。电脑上已经有时会跳过。

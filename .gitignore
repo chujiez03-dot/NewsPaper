@@ -7,3 +7,9 @@ target/
 node_modules/
 app/dist/
 app/src-tauri/gen/
+
+# 安装包运行资源（由 app/scripts/fetch-resources.ps1 下载）
+app/src-tauri/resources/pdfium.dll
+app/src-tauri/resources/ecdict.db
+app/src-tauri/resources/licenses/pdfium/
+app/src-tauri/resources/licenses/ECDICT-LICENSE.txt

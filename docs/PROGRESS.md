@@ -720,3 +720,22 @@ M4 计划的三个阶段到此完成。
 
 ### 已知问题
 - 无。
+
+## M9 release 阶段 1：安装包内容（2026-12-17）
+
+### 做了
+- `app/scripts/fetch-resources.ps1`：下载并核对 SHA-256 的 pdfium（连同它自带的第三方许可证）和 ECDICT 词典，放进 `app/src-tauri/resources/`（`pdfium.dll`、`ecdict.db` 已 gitignore，不提交）。本地和 Actions 共用。
+- `app/scripts/gen-licenses.mjs`：生成第三方许可证清单（Rust 260 个、前端 10 个）和 `components.json`（供「关于」页）；许可证文本在 `resources/licenses/`，随安装包离线可读。
+- `tauri.conf.json`：加 `bundle.resources`；WebView2 改为 `offlineInstaller`（静默安装）。
+- 本机构建：安装包 304.65 MiB（319,449,196 字节），其中 WebView2 离线安装程序 295 MB，应用本体加 pdfium、词典、许可证约 24 MB。
+- `pdfium.dll` 和 `duibao.exe` 都不依赖 VC++ 运行库（只用系统库和 Windows 自带的 Universal CRT），不需要另外打包。
+
+### 决定
+- 保持 WebView2 离线内置（用户已接受 319 MB）。**如果确认目标机已有 WebView2，可把 `webviewInstallMode` 改回 `embedBootstrapper`，安装包降到约 30 MB。**
+- UDPipe 模型不打包。`duibao://` 协议注册这次不做，列为待办（M7 的导出链接需要它）。
+
+### 没做 / 已知问题
+- 安装包还没有实际安装过（阶段 4）；WebView2 静默安装是否生效、卸载是否干净待验。
+- 打包机需要联网（下载 pdfium、词典和 Microsoft 的离线安装程序）；装好的应用不联网。
+- 6 个 Rust 库的源码包没带许可证文件，清单里用标准条款补全并标明版权归库作者。
+- 本地提交钩子对许可证目录放行（只放行 `resources/licenses/` 和 `gen-licenses.mjs`，其他照常扫描）。
