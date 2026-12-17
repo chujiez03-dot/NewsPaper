@@ -60,4 +60,4 @@ jobs:
           "${{ steps.build.outputs.installer }}" "${{ steps.build.outputs.sums }}"
           --draft
           --title "读报 ${{ github.ref_name }}"
-          --notes "Windows 安装包（未签名，首次运行 SmartScreen 会提示，见 README 的「安装」一节）。校验值在 SHA256SUMS.txt。"
+          --notes "Windows 安装包（未签名，首次运行 SmartScreen 会提示，安装与使用说明见仓库 docs/INSTALL.md）。校验值在 SHA256SUMS.txt。"

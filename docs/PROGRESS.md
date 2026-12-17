@@ -835,3 +835,10 @@ M4 计划的三个阶段到此完成。
 
 ### 版本号统一为 0.1.0（2026-12-17）
 `Cargo.toml`（workspace）、`crates/importer/Cargo.toml` 里对 contracts 的版本要求、`Cargo.lock`、`app/package.json`、`app/package-lock.json`、`tauri.conf.json` 统一为 0.1.0。CI 从 tag 取版本（`v0.1.0` → `0.1.0`）传给 `release-build.ps1 -Version`，安装包文件名和「关于」页显示的版本由它覆盖。`npm run check`、`npm test`、`cargo test --workspace` 通过。
+
+## v0.1.0 已发布（2026-12-17）
+- 发布方式：推送 tag `v0.1.0` 触发 GitHub Actions，首次 CI 构建 **14 分 59 秒成功**，创建为草稿 Release；用户检查后手动发布。附件：`duibao_0.1.0_x64-setup.exe`、`SHA256SUMS.txt`。
+- **已实测**：干净标准账户（Win11）安装和卸载；下载后的安装包校验值与 CI 一致；真实 SmartScreen 的点法（更多信息 → 仍要运行）。
+- **仍未验证**：Win10 且没有 WebView2 时的离线静默安装；4 GB 内存机器上的性能。
+- **已知小问题**：8 份样张里 9 篇文章（约 2.7%）的标题上方一行疑似被排进正文（7 例短全大写文字，2 例正文中段的长混合大小写文字，未逐例核对）；见上文「发布前检查」。
+- 待办：`duibao://` 协议注册；Release 说明里的安装指引现指向 `docs/INSTALL.md`（下次发布生效）。
