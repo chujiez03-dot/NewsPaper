@@ -551,3 +551,47 @@ fn number_heavy_article_without_puzzle_markers_is_kept() {
     let out = clue_page(false);
     assert_eq!(out.articles.len(), 2);
 }
+
+/// 右栏上方一篇文章，正下方紧接着填字模块（标题、Across、Down、题号列表）。
+fn page_with_puzzle() -> Layout {
+    let mut lines = vec![
+        line("Harbor Plan Moves", 10.0, 80.0, 108.0, "EscrowBanner", 16.0),
+        line("Orchard Sale Stalls", 400.0, 80.0, 108.0, "EscrowBanner", 16.0),
+        line(
+            "The Daily Puzzle | Edited by Nobody",
+            400.0,
+            249.0,
+            200.0,
+            "RetinaBold",
+            12.6,
+        ),
+    ];
+    lines.push(line("Across", 400.0, 266.0, 27.0, "RetinaBold", 9.0));
+    lines.push(line("Down", 520.0, 266.0, 23.0, "RetinaBold", 9.0));
+    for n in 0..14u32 {
+        let text = format!("Spill {} the beans {} lead the way.", n + 1, n + 20);
+        let y = 278.0 + 9.7 * n as f32;
+        lines.push(line(&text, 400.0, y, 110.0, "RetinaLight", 9.0));
+    }
+    // 这一版的正文用 RetinaLight，题号列表（9 pt）和正文字号字体都很接近
+    let body = |texts: &[String], x: f32, y: f32| -> Vec<TextLine> {
+        let at = |(i, t): (usize, &String)| line(t, x, y + 9.7 * i as f32, WIDTH, "RetinaLight", 8.4);
+        texts.iter().enumerate().map(at).collect()
+    };
+    lines.extend(body(&filler("harbor", 30), COLUMNS[0], 110.0));
+    lines.extend(body(&filler("orchard", 14), 400.0, 110.0));
+    run(&[page(0, "X1", lines)])
+}
+
+#[test]
+fn puzzle_module_is_cut_out_and_not_merged_into_the_article_above() {
+    let out = page_with_puzzle();
+    let titles: Vec<&str> = out.articles.iter().map(|a| a.title.as_str()).collect();
+    assert_eq!(titles, ["Harbor Plan Moves", "Orchard Sale Stalls"]);
+    for a in &out.articles {
+        let text: String = a.paragraphs.iter().map(|p| p.text.as_str()).collect();
+        assert!(!text.contains("beans"), "{}", a.title);
+    }
+    // 题号列表的 14 行不算正文行（30 + 14 行文章正文）
+    assert_eq!(out.stats.body_lines, 44);
+}

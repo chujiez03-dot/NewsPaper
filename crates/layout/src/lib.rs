@@ -8,6 +8,7 @@ mod figures;
 mod geom;
 mod jump;
 mod lines;
+mod puzzle;
 mod roles;
 mod score;
 mod text;
@@ -70,6 +71,12 @@ pub fn analyze(meta: &IssueMeta, pages: &[PageDocument], cropper: &mut dyn Cropp
         .filter(|p| p.kind == PageKind::News)
         .collect();
     let mut page_lines: Vec<lines::PageLines> = news.iter().map(|p| lines::build(p)).collect();
+    // 填字模块先整块切掉
+    let puzzles: Vec<Option<Bx>> = news
+        .iter()
+        .zip(&mut page_lines)
+        .map(|(p, pl)| puzzle::cut(pl, p.height_pt, p.width_pt))
+        .collect();
     let profile = roles::profile(&page_lines);
     let dict = text::Dict::new(
         page_lines
@@ -84,7 +91,13 @@ pub fn analyze(meta: &IssueMeta, pages: &[PageDocument], cropper: &mut dyn Cropp
     let mut banners: HashMap<usize, String> = HashMap::new();
     let mut parts = Vec::new();
     for (i, (page, pl)) in news.iter().zip(&mut page_lines).enumerate() {
-        let images = figures::merge(page.images.iter().map(|r| Bx::from_rect(&r.rect)).collect());
+        let images = figures::merge(
+            page.images
+                .iter()
+                .map(|r| Bx::from_rect(&r.rect))
+                .filter(|b| puzzles[i].is_none_or(|p| !(p.x0..=p.x1).contains(&b.cx()) || b.cy() < p.y0))
+                .collect(),
+        );
         let mut layout = columns::layout(i, page, pl, &profile, &images);
         stats.body_lines += layout.body_lines;
         whats_news.append(&mut layout.whats_news);
