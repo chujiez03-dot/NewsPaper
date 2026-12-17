@@ -2,7 +2,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
+  import Overview from "../annotate/Overview.svelte";
+  import { newOverviewMemory } from "../annotate/overview.ts";
   import { panel } from "../annotate/panel.svelte.ts";
+  import type { AnnotationRow } from "../annotate/types.ts";
   import * as api from "./api.ts";
   import ArticleViewer from "./ArticleView.svelte";
   import Bookmarks from "./Bookmarks.svelte";
@@ -47,11 +50,15 @@
   import { newMemory, type ListMemory } from "./VirtualList.svelte";
   import "./theme.css";
 
+  /** 从书签或标注汇总打开的文章，返回时回到那里 */
+  type Origin = "bookmarks" | "marks";
+
   type Screen =
     | { name: "shelf" }
     | { name: "bookmarks" }
+    | { name: "marks" }
     | { name: "toc"; toc: TocView }
-    | { name: "article"; toc: TocView; article: ArticleView; at?: Place; fromBookmarks?: boolean }
+    | { name: "article"; toc: TocView; article: ArticleView; at?: Place; origin?: Origin }
     | {
         name: "original";
         toc: TocView;
@@ -135,7 +142,23 @@
 
   function openBookmark(b: BookmarkView) {
     if (b.article_id === null || b.issue_id === null) return;
-    void openArticle(b.issue_id, b.article_id, { pid: b.pid, offset: 16 }, true);
+    void openArticle(b.issue_id, b.article_id, { pid: b.pid, offset: 16 }, "bookmarks");
+  }
+
+  const overviewMemory = newOverviewMemory();
+  function openMarks() {
+    ++request;
+    screen = { name: "marks" };
+  }
+  function openMark({ annotation: { target }, issue_id, article_id }: AnnotationRow) {
+    if (issue_id === null) return;
+    if (article_id === null) return void openToc(issue_id);
+    // 已失效的划线没有可定位的段落
+    const at =
+      target.scope === "range" && target.anchored
+        ? { pid: target.start.paragraph_id, offset: 16 }
+        : undefined;
+    void openArticle(issue_id, article_id, at, "marks");
   }
 
   let articleView = $state<ReturnType<typeof ArticleViewer>>();
@@ -354,7 +377,7 @@
     issueId: number,
     articleId: number,
     at?: Place,
-    fromBookmarks?: boolean,
+    origin?: Origin,
   ) {
     const mine = ++request;
     const known = "toc" in screen && screen.toc.toc.issue.id === issueId ? screen.toc : null;
@@ -366,7 +389,7 @@
     );
     await loadOverride(issueId);
     if (!loaded || mine !== request) return;
-    screen = { name: "article", toc: loaded[0], article: loaded[1], at, fromBookmarks };
+    screen = { name: "article", toc: loaded[0], article: loaded[1], at, origin };
   }
 
   /** 从目录或侧栏进原版：不带高亮。 */
@@ -415,10 +438,11 @@
       const { from, place } = screen;
       if (from.name === "article") {
         const { issue_id, id } = from.article.record;
-        void openArticle(issue_id, id, place, from.fromBookmarks);
+        void openArticle(issue_id, id, place, from.origin);
       } else screen = from;
     } else if (screen.name === "article") {
-      if (screen.fromBookmarks) void openBookmarks();
+      if (screen.origin === "bookmarks") void openBookmarks();
+      else if (screen.origin === "marks") openMarks();
       else void openToc(screen.toc.toc.issue.id);
     } else void openShelf();
   }
@@ -614,8 +638,11 @@
         {openArticle}
         importFiles={importFromDialog}
         {openBookmarks}
+        {openMarks}
         busy={importing !== null}
       />
+    {:else if screen.name === "marks"}
+      <Overview memory={overviewMemory} open={openMark} />
     {:else if screen.name === "bookmarks"}
       <Bookmarks
         {bookmarks}
@@ -647,7 +674,7 @@
               finished={finishedNow}
               closed={closedOf(at.toc.toc.issue.id)}
               memory={sidebarMemory(at.toc.toc.issue.id)}
-              openArticle={(a) => void openArticle(a.issue_id, a.id, undefined, at.fromBookmarks)}
+              openArticle={(a) => void openArticle(a.issue_id, a.id, undefined, at.origin)}
               openAds={(label) => void openPages(label, true)}
             />
           </div>

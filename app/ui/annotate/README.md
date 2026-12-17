@@ -20,9 +20,7 @@
 |---|---|---|
 | 一 | 划线：工具条、数字键、改色、删除撤销、本篇标注列表、已失效 | 完成 |
 | 二 | Markdown 笔记（划线、整篇、整期）、标签、荧光笔模式、颜色设置 | 完成 |
-| 三 | 标注汇总和筛选、主题本 | 未开始 |
-
-阶段三的主题本要在 `crates/library` 加读写接口，动手前先问。
+| 三 | 标注汇总和筛选、主题本 | 完成 |
 
 ## 文件
 | 文件 | 内容 |
@@ -37,10 +35,14 @@
 | `paint.ts` | 偏移 → DOM Range、`::highlight()` 样式，有测试 |
 | `dom.ts` | 读选区和鼠标位置、摆放弹出框 |
 | `panel.svelte.ts` | 抽屉开关、计数、撤销队列（顶栏按钮也读它） |
+| `Overview.svelte` | 汇总页：分页、选择、删除恢复、收录进主题本 |
+| `OverviewFilters.svelte` `OverviewItem.svelte` `Collections.svelte` | 筛选条件、一条标注、主题本一栏 |
+| `overview.ts` | 筛选条件、分页、主题本的纯逻辑，有测试 |
 | `api.ts` / `types.ts` | 命令封装；类型按契约手写 |
 | `mock.ts` | 开发用假数据，内容全部编造，发布版不打包 |
 
-接线在 `app/src-tauri/src/annotate.rs`。阅读器里的接入点：`ArticleView.svelte` 挂 `Annotator`
+接线在 `app/src-tauri/src/annotate.rs` 和 `overview.rs`。汇总页从书架的「标注汇总」进（`reader/Shelf.svelte`、`Reader.svelte`）。
+阅读器里的接入点：`ArticleView.svelte` 挂 `Annotator`
 （传正文元素、复制和定位两个回调），`TopBar.svelte` 的「标注」按钮，`Reader.svelte` 传入 `panel` 的状态。
 
 ## 命令
@@ -52,6 +54,9 @@
 | `save_color` `delete_color` | 改颜色；名称 1–12 字，色值 `#rrggbb`，最多 9 种、至少 1 种 |
 | `list_tags` | 已有标签，输入时提示 |
 | `open_link` | 用系统浏览器打开 http / https 链接（tauri-plugin-opener，只在 Rust 侧调用） |
+| `annotation_page` `annotation_facets` | 汇总页的一页（含总数）、筛选下拉框的选项 |
+| `list_collections` `save_collection` `delete_collection` | 主题本；名字 1–20 字 |
+| `tag_annotations` | 给一批标注加或去一个标签 |
 
 ## 规则
 - 存盘的偏移是码点；`quote` 跨段时段落之间用换行；`prefix` / `suffix` 各 30 个码点，段落之间当一个空格。
@@ -75,6 +80,13 @@
   这个颜色被删或改名后用上次的颜色。接线层把建库自带的「好句子」换成它，只做一次。
 - 标签只挂在标注和笔记上（`annotation_tags`），不是文章标签。没按回车的半个标签不自动保存。
 
+## 汇总页和主题本
+- 筛选（颜色、标签、期数、文章、关键词、只看已失效、已删除）都在后端查，一页 50 条。关键词查原文、笔记和文章标题。
+- 归属按出处的报纸、日期、slug 现查，整期删掉的标注照常列出，再导入后能跳回去。
+- 「已失效」指 `anchored=false`。汇总页不读正文，不做抽屉里那种文字核对。
+- 主题本 = 保存的筛选条件（表 `collections`，没有改表结构），新标注符合条件就自动出现。
+- 手工收录 = 打同名标签，所以只有纯按标签筛选的主题本能「加入」「移出」。
+
 ## 快捷键
 1–9：给选中的文字上色（按颜色设置的快捷键，默认 1–6）；标注菜单开着时是改色；荧光笔模式下是换笔。
 Esc：依次关掉工具条和菜单、退出荧光笔；笔记框和颜色设置里是关闭。这两个框开着时其他快捷键不响应。
@@ -87,7 +99,7 @@ cd app; npm test
 cargo test -q -p duibao --release
 ```
 普通浏览器打开 `npm run dev` 的地址用假数据；地址后加 `?seed` 预放三条（含已失效和归不到文章的），
-`?stress` 再加 300 条。
+`?stress` 再加 300 条。汇总页：`?seed` 预放 120 条，`?stress` 预放 5000 条。
 
 ### 手动验收清单
 DOM 选区和高亮 Node 测不到，改了相关代码要在界面上过一遍。
@@ -105,3 +117,4 @@ DOM 选区和高亮 Node 测不到，改了相关代码要在界面上过一遍�
 11. 写 `<img src=x>` 和 `[a](javascript:alert(1))`，预览里都是文字；点 http 链接打开系统浏览器，应用窗口不跳转。
 12. 荧光笔模式下拖选即上色，不弹工具条；Esc 退出。
 13. 改颜色名称、色值、快捷键、样式后，正文高亮和按钮跟着变。
+14. `?stress` 汇总页：逐个试筛选条件和翻页；选中本页后新建主题本、移出；删除后撤销，在「已删除」里恢复；打开原文后返回，筛选和页码还在。

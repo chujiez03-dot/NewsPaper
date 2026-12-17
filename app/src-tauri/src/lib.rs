@@ -3,6 +3,7 @@
 mod annotate;
 mod commands;
 mod import;
+mod overview;
 
 use duibao_library::Library;
 use std::path::PathBuf;
@@ -115,6 +116,12 @@ pub fn run() {
             annotate::delete_color,
             annotate::list_tags,
             annotate::open_link,
+            overview::annotation_page,
+            overview::annotation_facets,
+            overview::list_collections,
+            overview::save_collection,
+            overview::delete_collection,
+            overview::tag_annotations,
         ])
         .run(tauri::generate_context!())
         .expect("启动读报失败");

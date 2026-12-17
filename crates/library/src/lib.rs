@@ -5,17 +5,23 @@
 mod anchor;
 mod annotations;
 mod backup;
+mod collections;
 mod html;
 mod import;
 mod marks;
+mod overview;
 mod paths;
 mod query;
 mod relayout;
 mod search;
 
 pub use annotations::AnnotationFilter;
+pub use collections::Collection;
 pub use import::{Stage, Staging};
 pub use marks::{Bookmark, Flag, Progress, Tag};
+pub use overview::{
+    AnnotationFacets, AnnotationPage, AnnotationQuery, AnnotationRow, ArticleOption, IssueOption,
+};
 pub use query::{ArticleEntry, ArticleRecord, IssueSummary, Toc, TocSection};
 pub use relayout::RelayoutReport;
 pub use search::{HitKind, SearchHit, SearchQuery};

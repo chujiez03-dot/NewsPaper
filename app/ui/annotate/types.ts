@@ -76,3 +76,55 @@ export interface ArticleAnnotations {
   /** 同一期里文章已经对不上号的划线和整篇笔记 */
   orphans: (Mark | Note)[];
 }
+
+/** 汇总页的查询；主题本保存的也是它。 */
+export interface AnnotationQuery {
+  color_id: number | null;
+  tag: string | null;
+  /** 期数：paper 和 date 一起给 */
+  paper: string | null;
+  date: string | null;
+  /** 文章：和 paper、date 一起给 */
+  slug: string | null;
+  keyword: string;
+  deleted: boolean;
+  unanchored: boolean;
+  offset: number;
+  limit: number;
+}
+
+export interface AnnotationRow {
+  annotation: Annotation;
+  /** 这一期、原文章还找得到时才有 */
+  issue_id: number | null;
+  article_id: number | null;
+}
+
+export interface AnnotationPage {
+  total: number;
+  items: AnnotationRow[];
+}
+
+export interface IssueOption {
+  paper: string;
+  date: string;
+}
+
+export interface ArticleOption extends IssueOption {
+  slug: string;
+  title: string;
+}
+
+export interface AnnotationFacets {
+  colors: Color[];
+  tags: string[];
+  issues: IssueOption[];
+  articles: ArticleOption[];
+}
+
+export interface Collection {
+  id: number;
+  name: string;
+  filter: AnnotationQuery;
+  created_at: string;
+}

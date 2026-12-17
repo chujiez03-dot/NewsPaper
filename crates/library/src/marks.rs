@@ -286,6 +286,48 @@ impl Library {
         Ok(())
     }
 
+    /// 给一批标注加上或去掉同一个标签（主题本的手工收录）。返回实际改动的条数。
+    pub fn tag_annotations(&mut self, ids: &[String], name: &str, add: bool) -> Result<usize> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::Invalid("标签名为空".into()));
+        }
+        let tx = self.conn.transaction()?;
+        let time = now();
+        let mut changed = 0;
+        for id in ids {
+            let has: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM annotation_tags x JOIN tags t ON t.id = x.tag_id
+                                WHERE x.annotation_id = ?1 AND t.name = ?2)",
+                params![id, name],
+                |r| r.get(0),
+            )?;
+            if has == add {
+                continue;
+            }
+            // 顺便确认标注存在
+            let n = tx.execute(
+                "UPDATE annotations SET updated_at = ?2 WHERE id = ?1",
+                params![id, time],
+            )?;
+            if n == 0 {
+                return Err(Error::NotFound);
+            }
+            if add {
+                add_tag(&tx, Owner::Annotation, id, name)?;
+            } else {
+                tx.execute(
+                    "DELETE FROM annotation_tags WHERE annotation_id = ?1
+                     AND tag_id = (SELECT id FROM tags WHERE name = ?2)",
+                    params![id, name],
+                )?;
+            }
+            changed += 1;
+        }
+        tx.commit()?;
+        Ok(changed)
+    }
+
     pub fn article_tags(&self, article_id: i64) -> Result<Vec<String>> {
         tag_names(&self.conn, Owner::Article, &article_id)
     }

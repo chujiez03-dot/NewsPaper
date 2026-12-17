@@ -34,6 +34,9 @@ match lib.stage(pdf)? {                      // 复制 PDF 到临时目录并查
 | 删除一期 | `delete_issue`（文件夹移到 `回收站/`） |
 | 搜索 | `search(&SearchQuery)` |
 | 标注 | `save_annotation` `annotation` `annotations(&AnnotationFilter)` `delete_annotation` `restore_annotation` |
+| 汇总页 | `annotation_page(&AnnotationQuery)`（分页，带总数）`annotation_facets` |
+| 主题本 | `collections` `save_collection` `delete_collection` |
+| 批量标签 | `tag_annotations` |
 | 颜色 | `colors` `save_color` `delete_color` |
 | 书签 | `add_bookmark` `bookmarks` `delete_bookmark` `restore_bookmark` |
 | 标签 | `tags` `rename_tag` `merge_tags` `delete_tag` `article_tags` `set_article_tags` `issue_tags` `set_issue_tags` |
@@ -58,7 +61,7 @@ match lib.stage(pdf)? {                      // 复制 PDF 到临时目录并查
 
 ## 还没做
 - 手动修正（`corrections` 表）的重放：payload 格式未定，做编辑模式时一起定。
-- 生词、AI 缓存、专有名词、主题本的读写（M6、M8、M5 用到时加）。
+- 生词、AI 缓存、专有名词的读写（M6、M8 用到时加）。
 
 ## 测试
 ```powershell
