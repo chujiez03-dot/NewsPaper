@@ -189,6 +189,8 @@ fn run_once() {
         return;
     }
     let at = time::OffsetDateTime::now_utc()
+        .replace_nanosecond(0)
+        .unwrap_or_else(|_| time::OffsetDateTime::now_utc())
         .format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_default();
     let result = match export_everything(app) {

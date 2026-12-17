@@ -129,6 +129,8 @@ pub(crate) async fn export_summary(
 
 fn now() -> CmdResult<String> {
     time::OffsetDateTime::now_utc()
+        .replace_nanosecond(0)
+        .map_err(|e| e.to_string())?
         .format(&time::format_description::well_known::Rfc3339)
         .map_err(|e| e.to_string())
 }
