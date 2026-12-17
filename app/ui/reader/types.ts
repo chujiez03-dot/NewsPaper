@@ -151,3 +151,26 @@ export interface RegionText {
 }
 
 export type RegionKind = "text" | "empty" | "garbled" | "ocr_unavailable";
+
+/** 删除一期前给对话框看的统计（src-tauri/src/delete.rs） */
+export interface DeleteInfo {
+  read: number;
+  total: number;
+  highlights: number;
+  notes: number;
+  bookmarks: number;
+  words: number;
+  /** 有划线或笔记 */
+  has_marks: boolean;
+  /** 这一期的划线和笔记自上次导出后没有改动 */
+  exported: boolean;
+  /** 已设置导出文件夹，且文件夹存在 */
+  export_ready: boolean;
+  export_folder: string | null;
+}
+
+export interface DeleteResult {
+  /** trashed 移进回收站；erased 已彻底删除；kept_in_trash 想彻底删除但没删掉，留在回收站 */
+  removal: "trashed" | "erased" | "kept_in_trash";
+  exported: unknown | null;
+}

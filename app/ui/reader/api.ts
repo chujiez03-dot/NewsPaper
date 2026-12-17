@@ -8,6 +8,8 @@ import type {
   ArticleRegions,
   ArticleView,
   BookmarkView,
+  DeleteInfo,
+  DeleteResult,
   ImportOutcome,
   ImportProgress,
   IssueView,
@@ -53,6 +55,11 @@ export const saveProgress = (
 ) => call<void>("save_progress", { articleId, pid, fraction, finished });
 export const lastRead = (issueId: number | null) =>
   call<LastRead | null>("last_read", { issueId });
+export const issueDeleteInfo = (issueId: number) =>
+  call<DeleteInfo>("issue_delete_info", { issueId });
+/** `erase`：彻底删除资料库里的副本；`exportFirst`：先导出笔记，导出失败就不删。 */
+export const deleteIssue = (issueId: number, erase: boolean, exportFirst: boolean) =>
+  call<DeleteResult>("delete_issue", { issueId, erase, exportFirst });
 export const importPdfs = (paths: string[]) => call<ImportOutcome[]>("import_pdfs", { paths });
 
 /** 资料库里的文件 → img 能用的地址。`dir` 为 null 时 `path` 是绝对路径。 */

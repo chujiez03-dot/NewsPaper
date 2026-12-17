@@ -9,6 +9,7 @@ import {
   chooseIssue,
   emptyFilter,
   fromSaved,
+  goneLabel,
   isEmpty,
   issueKey,
   issueValue,
@@ -63,4 +64,21 @@ test("期数和文章联动", () => {
   assert.equal(chooseArticle(picked, "").date, issue.date);
   assert.equal(chooseIssue(picked, issueKey(other)).slug, null);
   assert.equal(chooseIssue(picked, "").date, null);
+});
+
+test("这一期删了：标为「原文已删除」，各种范围的笔记都不能跳转", () => {
+  const gone = { issue_id: null, article_id: null };
+  for (const scope of ["range", "article", "issue"] as const) {
+    assert.equal(goneLabel(gone, scope), "原文已删除");
+  }
+});
+
+test("期还在、只是文章没了：另一种提示；整期笔记不受影响", () => {
+  assert.equal(goneLabel({ issue_id: 3, article_id: null }, "range"), "原文章不在资料库");
+  assert.equal(goneLabel({ issue_id: 3, article_id: null }, "article"), "原文章不在资料库");
+  assert.equal(goneLabel({ issue_id: 3, article_id: null }, "issue"), null);
+});
+
+test("期和文章都在：可以跳转", () => {
+  assert.equal(goneLabel({ issue_id: 3, article_id: 9 }, "range"), null);
 });

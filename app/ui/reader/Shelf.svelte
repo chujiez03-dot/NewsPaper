@@ -4,8 +4,10 @@
   import { SvelteMap } from "svelte/reactivity";
   import { fileSrc } from "./api.ts";
   import { dayName, shelfRows, splitShelf, type OpenGroups, type ShelfRow } from "./shelf.ts";
-  import type { IssueView, LastRead } from "./types.ts";
+  import type { DeleteResult, IssueView, LastRead } from "./types.ts";
   import ExportDialog from "../export/ExportDialog.svelte";
+  import DeleteIssueDialog from "./DeleteIssueDialog.svelte";
+  import type { RemoveMode } from "./deleteIssue.ts";
   import VirtualList, { type ListMemory } from "./VirtualList.svelte";
 
   let {
@@ -22,6 +24,7 @@
     openMarks,
     openVocab,
     openAbout,
+    removed,
     busy,
   }: {
     issues: IssueView[];
@@ -37,10 +40,13 @@
     openMarks: () => void;
     openVocab: () => void;
     openAbout: () => void;
+    /** 某一期删完了 */
+    removed: (result: DeleteResult, mode: RemoveMode) => void;
     busy: boolean;
   } = $props();
 
   let exporting = $state(false);
+  let deleting = $state.raw<IssueView | null>(null);
   const shelf = $derived(splitShelf(issues));
 
   type Row = { id: string; type: "bar" | "welcome" | "latest" } | ShelfRow;
@@ -127,6 +133,7 @@
                 {at || issue.finished_count ? "继续阅读" : "开始阅读"}
               </button>
               <button onclick={() => openIssue(issue.id)}>本期目录</button>
+              <button onclick={() => (deleting = issue)}>删除此期…</button>
             </div>
           </div>
         </div>
@@ -143,13 +150,18 @@
       {:else if r.type === "day"}
         <h2>{r.name}</h2>
       {:else if r.type === "issue"}
-        <button class="issue" use:load={r.issue.id} onclick={() => openIssue(r.issue.id)}>
-          {@render cover(r.issue)}
-          <span class="info">
-            <strong>{r.issue.paper}{r.issue.weekend ? "（周末版）" : ""}</strong>
-            {@render status(r.issue)}
-          </span>
-        </button>
+        <div class="issue-row">
+          <button class="issue" use:load={r.issue.id} onclick={() => openIssue(r.issue.id)}>
+            {@render cover(r.issue)}
+            <span class="info">
+              <strong>{r.issue.paper}{r.issue.weekend ? "（周末版）" : ""}</strong>
+              {@render status(r.issue)}
+            </span>
+          </button>
+          <button class="del" aria-label="删除 {r.issue.date} 这一期" onclick={() => (deleting = r.issue)}>
+            删除此期…
+          </button>
+        </div>
       {/if}
     </div>
   {/snippet}
@@ -157,6 +169,17 @@
 
 {#if exporting}
   <ExportDialog close={() => (exporting = false)} />
+{/if}
+
+{#if deleting}
+  <DeleteIssueDialog
+    issue={deleting}
+    close={() => (deleting = null)}
+    done={(result, mode) => {
+      deleting = null;
+      removed(result, mode);
+    }}
+  />
 {/if}
 
 <style>
@@ -260,6 +283,20 @@
     width: 100%;
     margin-bottom: 8px;
     text-align: left;
+  }
+  .issue-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .issue-row .issue {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .del {
+    flex: none;
+    align-self: center;
+    margin-bottom: 8px;
   }
   .issue .cover {
     flex: 0 0 60px;

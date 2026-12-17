@@ -1,5 +1,6 @@
 <!-- 汇总页的一条。已失效、已删除和找不到原文章的单独标出来。 -->
 <script lang="ts">
+  import { goneLabel } from "./overview.ts";
   import { markCss } from "./paint.ts";
   import type { AnnotationRow } from "./types.ts";
 
@@ -25,9 +26,8 @@
   const target = $derived(a.target);
   const deleted = $derived(a.deleted_at !== null);
   const stale = $derived(target.scope === "range" && !target.anchored);
-  const missing = $derived(
-    target.scope === "issue" ? row.issue_id === null : row.article_id === null,
-  );
+  const gone = $derived(goneLabel(row, target.scope));
+  const missing = $derived(gone !== null);
   const source = $derived(
     [a.source.date, a.source.paper, a.source.page_label].filter(Boolean).join(" · "),
   );
@@ -50,7 +50,7 @@
     {/if}
     {#if stale}<strong>已失效</strong>{/if}
     {#if deleted}<strong>已删除</strong>{/if}
-    {#if missing}<strong>{target.scope === "issue" ? "本期" : "原文章"}不在资料库</strong>{/if}
+    {#if missing}<strong>{gone}</strong>{/if}
   </div>
   <p class="source">
     {source}{a.source.title ? " · " : ""}<span lang="en">{a.source.title}</span>
@@ -67,9 +67,9 @@
     <p class="tags">{#each a.tags as tag (tag)}<span>#{tag}</span>{/each}</p>
   {/if}
   <div class="row">
-    {#if !missing}
-      <button onclick={open}>{target.scope === "issue" ? "打开本期" : "打开原文"}</button>
-    {/if}
+    <button onclick={open} disabled={missing} title={gone ? `${gone}，不能跳转` : undefined}>
+      {target.scope === "issue" ? "打开本期" : "打开原文"}
+    </button>
     {#if target.scope === "range"}
       <button onclick={() => copy(target.quote)}>复制原文</button>
     {/if}

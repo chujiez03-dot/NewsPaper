@@ -4,6 +4,19 @@ import type { AnnotationQuery, ArticleOption, Collection, IssueOption } from "./
 
 export const PAGE_SIZE = 50;
 
+/**
+ * 回不到原文时给汇总页一条的标记；回得去返回 null。
+ * 这一期删了（issue_id 为空）是「原文已删除」，不能跳转；期还在、只是这篇文章没了，是另一回事。
+ */
+export function goneLabel(
+  row: { issue_id: number | null; article_id: number | null },
+  scope: "range" | "article" | "issue",
+): string | null {
+  if (row.issue_id === null) return "原文已删除";
+  if (scope !== "issue" && row.article_id === null) return "原文章不在资料库";
+  return null;
+}
+
 /** 界面上能改的条件，也是主题本保存的内容 */
 export type Filter = Pick<
   AnnotationQuery,

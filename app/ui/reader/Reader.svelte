@@ -7,6 +7,7 @@
   import { panel } from "../annotate/panel.svelte.ts";
   import type { AnnotationRow } from "../annotate/types.ts";
   import * as api from "./api.ts";
+  import { afterNote, type RemoveMode } from "./deleteIssue.ts";
   import ArticleViewer from "./ArticleView.svelte";
   import Bookmarks from "./Bookmarks.svelte";
   import VocabPage from "../learn/VocabPage.svelte";
@@ -40,6 +41,7 @@
   import { SIDEBAR_WIDTH, sidebarShown, SPLIT_MIN, splitTight } from "./sidebar.ts";
   import TopBar from "./TopBar.svelte";
   import type {
+    DeleteResult,
     ArticleRegions,
     ArticleView,
     BookmarkView,
@@ -382,6 +384,13 @@
     screen = { name: "shelf" };
   }
 
+  /** 书架上删完一期：刷新书架；没删干净时说一声 */
+  async function afterDelete(result: DeleteResult, mode: RemoveMode) {
+    await openShelf();
+    const note = afterNote(result, mode);
+    if (note) messages = [note];
+  }
+
   async function openToc(issueId: number) {
     const mine = ++request;
     const loaded = await guard(Promise.all([api.getToc(issueId), api.lastRead(issueId)]));
@@ -660,6 +669,7 @@
         {openMarks}
         {openVocab}
         {openAbout}
+        removed={afterDelete}
         busy={importing !== null}
       />
     {:else if screen.name === "about"}

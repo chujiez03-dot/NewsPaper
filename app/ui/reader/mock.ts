@@ -1,5 +1,6 @@
 // 开发专用假数据：内容全部是编造的，不取自任何报纸。只在普通浏览器里用。
 
+import { call as exportCall } from "../export/mock.ts";
 import type { ArticleEntry, BookmarkView, Figure, IssueView, Paragraph, TocSection } from "./types.ts";
 
 const SENTENCES = [
@@ -171,7 +172,36 @@ export async function call(command: string, args: Record<string, unknown>): Prom
       return;
     case "list_issues":
       // 地址加 ?empty 看首次启动的引导
-      return location.search.includes("empty") ? [] : issues;
+      return location.search.includes("empty") ? [] : [...issues];
+    case "issue_delete_info": {
+      // 按编号分三种：有笔记没导出 / 没有笔记 / 有笔记已导出。地址加 ?failexport 模拟导出失败
+      const id = args.issueId as number;
+      const has = id % 3 !== 1;
+      const folder = (await exportCall("export_status", {})) as { ready: boolean; folder: string | null };
+      const issue = issues.find((i) => i.id === id);
+      return {
+        read: issue?.finished_count ?? 0,
+        total: issue?.article_count ?? 0,
+        highlights: has ? 5 : 0,
+        notes: has ? 2 : 0,
+        bookmarks: id % 3 === 2 ? 1 : 0,
+        words: has ? 3 : 0,
+        has_marks: has,
+        exported: id % 3 === 2,
+        export_ready: folder.ready,
+        export_folder: folder.folder,
+      };
+    }
+    case "delete_issue": {
+      if (args.exportFirst && location.search.includes("failexport")) {
+        throw new Error("导出失败，没有删除任何内容：导出文件夹不存在，或不是文件夹：D:/不存在");
+      }
+      const at = issues.findIndex((i) => i.id === args.issueId);
+      if (at < 0) throw new Error("找不到记录");
+      issues.splice(at, 1);
+      const removal = !args.erase ? "trashed" : location.search.includes("keptintrash") ? "kept_in_trash" : "erased";
+      return { removal, exported: args.exportFirst ? { created: 1 } : null };
+    }
     case "extract_region_text":
       // 假数据：左半页当作有文字，右半页当作图片
       return (args.rect as { x: number }).x < 200
