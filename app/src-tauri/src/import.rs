@@ -12,7 +12,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-pub(crate) const NO_PDFIUM: &str = "缺少 pdfium.dll，请先运行 fetch-pdfium.ps1";
+pub(crate) const NO_PDFIUM: &str = "缺少读取 PDF 的组件（pdfium.dll），请重新安装读报。";
 /// 插图裁图的清晰度和 WebP 质量。
 const CROP_DPI: f32 = 200.0;
 const CROP_QUALITY: f32 = 80.0;

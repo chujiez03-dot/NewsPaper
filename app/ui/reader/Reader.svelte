@@ -34,6 +34,7 @@
     ZOOM,
     type Settings,
   } from "./settings.ts";
+  import AboutPage from "../about/AboutPage.svelte";
   import Shelf from "./Shelf.svelte";
   import SidePage from "./SidePage.svelte";
   import { SIDEBAR_WIDTH, sidebarShown, SPLIT_MIN, splitTight } from "./sidebar.ts";
@@ -60,6 +61,7 @@
     | { name: "bookmarks" }
     | { name: "marks" }
     | { name: "vocab" }
+    | { name: "about" }
     | { name: "toc"; toc: TocView }
     | { name: "article"; toc: TocView; article: ArticleView; at?: Place; origin?: Origin }
     | {
@@ -151,6 +153,10 @@
   function openVocab() {
     ++request;
     screen = { name: "vocab" };
+  }
+  function openAbout() {
+    ++request;
+    screen = { name: "about" };
   }
   function openWord(c: VocabContext) {
     if (c.issue_id === null || c.article_id === null) return;
@@ -653,8 +659,11 @@
         {openBookmarks}
         {openMarks}
         {openVocab}
+        {openAbout}
         busy={importing !== null}
       />
+    {:else if screen.name === "about"}
+      <AboutPage />
     {:else if screen.name === "vocab"}
       <VocabPage open={openWord} />
     {:else if screen.name === "marks"}

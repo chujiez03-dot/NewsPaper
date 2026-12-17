@@ -170,7 +170,8 @@ export async function call(command: string, args: Record<string, unknown>): Prom
       settings[args.key as string] = args.value;
       return;
     case "list_issues":
-      return issues;
+      // 地址加 ?empty 看首次启动的引导
+      return location.search.includes("empty") ? [] : issues;
     case "extract_region_text":
       // 假数据：左半页当作有文字，右半页当作图片
       return (args.rect as { x: number }).x < 200

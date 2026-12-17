@@ -1,5 +1,6 @@
 //! 只做接线：把各模块接到界面。
 
+mod about;
 mod annotate;
 mod commands;
 mod export;
@@ -119,6 +120,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            about::about_info,
+            about::read_license,
             commands::get_settings,
             commands::set_setting,
             commands::list_issues,

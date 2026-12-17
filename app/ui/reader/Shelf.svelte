@@ -1,5 +1,5 @@
 <script lang="ts">
-  import EmptyState from "../icons/EmptyState.svelte";
+  import Welcome from "../about/Welcome.svelte";
   import Icon from "../icons/Icon.svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { fileSrc } from "./api.ts";
@@ -21,6 +21,7 @@
     openBookmarks,
     openMarks,
     openVocab,
+    openAbout,
     busy,
   }: {
     issues: IssueView[];
@@ -35,19 +36,21 @@
     openBookmarks: () => void;
     openMarks: () => void;
     openVocab: () => void;
+    openAbout: () => void;
     busy: boolean;
   } = $props();
 
   let exporting = $state(false);
   const shelf = $derived(splitShelf(issues));
 
-  type Row = { id: string; type: "bar" | "latest" } | ShelfRow;
+  type Row = { id: string; type: "bar" | "welcome" | "latest" } | ShelfRow;
   const rows = $derived.by((): Row[] => [
     { id: "bar", type: "bar" },
+    ...(issues.length ? [] : [{ id: "welcome", type: "welcome" } as const]),
     ...(shelf.latest ? [{ id: "latest", type: "latest" } as const] : []),
     ...shelfRows(shelf.rest, open),
   ]);
-  const HEIGHTS = { bar: 76, latest: 340, year: 62, month: 58, day: 36, issue: 112 };
+  const HEIGHTS = { bar: 76, welcome: 520, latest: 340, year: 62, month: 58, day: 36, issue: 112 };
 
   // 只查渲染到的期；回到书架时组件重建，重新查
   const last = new SvelteMap<number, LastRead | null>();
@@ -90,15 +93,15 @@
           <button onclick={openMarks}>标注汇总</button>
           <button onclick={openVocab}>生词本</button>
           <button onclick={() => (exporting = true)}>导出</button>
+          <button class="about" onclick={openAbout}>关于</button>
           {#if resume && resume.issue_id !== shelf.latest?.id}
             <button onclick={() => openArticle(resume.issue_id, resume.article_id)}>
               继续阅读：{resume.title}
             </button>
           {/if}
-          {#if !issues.length}
-            <div class="full"><EmptyState kind="paper" title="书架上还没有报纸" hint="点「导入报纸」，或把 PDF 拖进窗口。" /></div>
-          {/if}
         </div>
+      {:else if r.type === "welcome"}
+        <Welcome {importFiles} {busy} />
       {:else if r.type === "latest"}
         {@const issue = shelf.latest!}
         {@const at = last.get(issue.id)}
@@ -262,8 +265,8 @@
     flex: 0 0 60px;
     height: 84px;
   }
-  .full {
-    flex-basis: 100%;
+  .about {
+    margin-left: auto;
   }
   .clip {
     overflow: hidden;

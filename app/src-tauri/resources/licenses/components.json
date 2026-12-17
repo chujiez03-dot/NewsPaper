@@ -4,7 +4,7 @@
     "version": "chromium/8179 (160.0.8179.0)",
     "license": "BSD-3-Clause / Apache-2.0（含其自带组件）",
     "use": "读取 PDF",
-    "file": "licenses/pdfium"
+    "file": "pdfium"
   },
   {
     "name": "ECDICT",

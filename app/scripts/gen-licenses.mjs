@@ -90,7 +90,7 @@ for (const extra of ["svelte"]) {
 npm.sort((a, b) => a.name.localeCompare(b.name));
 
 const components = [
-  { name: "PDFium", version: "chromium/8179 (160.0.8179.0)", license: "BSD-3-Clause / Apache-2.0（含其自带组件）", use: "读取 PDF", file: "licenses/pdfium" },
+  { name: "PDFium", version: "chromium/8179 (160.0.8179.0)", license: "BSD-3-Clause / Apache-2.0（含其自带组件）", use: "读取 PDF", file: "pdfium" },
   { name: "ECDICT", version: "39cfb96", license: "MIT", use: "英汉词典数据", file: "ECDICT-LICENSE.txt" },
   { name: "Source Serif 4", version: "latin 子集", license: "SIL OFL 1.1", use: "正文字体", file: "SourceSerif4-OFL.txt" },
   { name: "Rust 依赖（共 " + rust.length + " 个）", version: "", license: "多为 MIT / Apache-2.0", use: "应用后端", file: "THIRD-PARTY-RUST.txt" },

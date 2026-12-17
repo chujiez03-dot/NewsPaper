@@ -739,3 +739,19 @@ M4 计划的三个阶段到此完成。
 - 打包机需要联网（下载 pdfium、词典和 Microsoft 的离线安装程序）；装好的应用不联网。
 - 6 个 Rust 库的源码包没带许可证文件，清单里用标准条款补全并标明版权归库作者。
 - 本地提交钩子对许可证目录放行（只放行 `resources/licenses/` 和 `gen-licenses.mjs`，其他照常扫描）。
+
+## M9 release 阶段 2：关于页和首次启动引导（2026-12-17）
+
+### 做了
+- 「关于」页（`app/ui/about/AboutPage.svelte`）：版本号、第三方组件清单（pdfium、ECDICT、Source Serif 4、Rust 依赖、前端依赖、WebView2），点「查看许可证」读全文，分段显示（每段 6 万字），全部读安装目录里的本地文件。入口在书架按钮行右端。
+- 首次启动引导（`Welcome.svelte`）：书架上没有任何一期时显示——如何导入（按钮或拖入 PDF）、如何开始读、导出文件夹默认为空（以后再设）、AI 未配置（按钮灰色、写「尚未配置 AI」）。导入第一期后自动消失。
+- 接线 `app/src-tauri/src/about.rs`（`about_info`、`read_license`）：只认清单里列出的文件名，不接受任意路径；4 个单元测试。
+- 缺 pdfium.dll 的提示改为「缺少读取 PDF 的组件（pdfium.dll），请重新安装读报。」，不再让用户去跑脚本。
+- 模块外改动（已确认）：`reader/Shelf.svelte`（欢迎行、「关于」按钮）、`Reader.svelte`（关于页的页面状态）、`reader/mock.ts`（地址加 `?empty` 看引导）、`src-tauri` 的 `lib.rs`、`import.rs`。
+- 浏览器里用假数据看过：引导页、关于页、长许可证分段、返回书架。
+- 测试：`npm run check`、`npm test`、`cargo test -q` 无失败。
+
+### 没做 / 已知问题
+- 没在真实应用和安装包里试过（阶段 4 在新账号上验证）：真实许可证文件的读取、Rust 清单（2.3 MB）分段显示的流畅度。
+- 资料库打不开等少数启动错误仍是技术性文字；只处理了缺 pdfium.dll。
+- 导出文件夹、AI 的引导是文字说明，没有「设置」向导（SPEC 的 4 步引导未做，按用户决定简化）。
