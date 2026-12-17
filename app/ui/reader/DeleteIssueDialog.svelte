@@ -11,6 +11,7 @@
     failureText,
     mineLine,
     readLine,
+    REMOVE_NOTE,
     shouldExport,
     type RemoveMode,
   } from "./deleteIssue.ts";
@@ -125,7 +126,7 @@
         <span>
           <strong>仅从书架移除</strong>（默认）
           <small>
-            笔记、划线、书签、生词保留。资料库里的副本（PDF、页面图、配图）移到回收站，30 天内可恢复。
+            {REMOVE_NOTE}
           </small>
         </span>
       </label>

@@ -56,3 +56,7 @@ export function afterNote(result: DeleteResult, mode: RemoveMode): string | null
 export function failureText(error: unknown): string {
   return String(error).replace(/^Error:\s*/, "");
 }
+
+/** 「仅从书架移除」的说明。收藏、标签、阅读进度立即删除，恢复文件夹也找不回。 */
+export const REMOVE_NOTE =
+  "笔记、划线、书签、生词保留。资料库里的副本（PDF、页面图、配图）移到回收站，30 天内可恢复文件夹；但这一期的收藏、标签、阅读进度会立即删除，恢复文件夹也找不回。";

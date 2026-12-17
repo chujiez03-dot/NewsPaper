@@ -8,6 +8,7 @@ import {
   exportState,
   failureText,
   mineLine,
+  REMOVE_NOTE,
   readLine,
   shouldExport,
 } from "./deleteIssue.ts";
@@ -79,4 +80,9 @@ test("导出失败的提示原样给用户，并且写明没有删除", () => {
   const text = failureText(new Error("导出失败，没有删除任何内容：导出文件夹不存在"));
   assert.match(text, /^导出失败，没有删除任何内容/);
   assert.equal(failureText("导出失败，没有删除任何内容：x"), "导出失败，没有删除任何内容：x");
+});
+
+test("仅从书架移除的说明写明收藏、标签、阅读进度会立即删除", () => {
+  assert.match(REMOVE_NOTE, /收藏、标签、阅读进度会立即删除/);
+  assert.match(REMOVE_NOTE, /恢复文件夹也找不回/);
 });
