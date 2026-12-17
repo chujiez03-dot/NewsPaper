@@ -3,6 +3,8 @@
   import { onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import * as api from "./api.ts";
+  import * as exportApi from "../export/api.ts";
+  import { summary } from "../export/logic.ts";
   import Collections from "./Collections.svelte";
   import OverviewFilters from "./OverviewFilters.svelte";
   import OverviewItem from "./OverviewItem.svelte";
@@ -40,6 +42,9 @@
   /** 刚删掉、还能撤销的 */
   let undo = $state<string | null>(null);
   let topic = $state<string | null>(null);
+  /** 导出 Markdown 的文件名；null = 没在填 */
+  let exportName = $state<string | null>(null);
+  let exporting = $state(false);
   let box = $state<HTMLElement>();
 
   const pages = $derived(pageCount(data?.total ?? 0));
@@ -123,6 +128,31 @@
     if (done) message = "已复制原文";
   }
 
+  /** 没选导出文件夹时只提示，不写任何东西 */
+  async function askExport() {
+    const status = await guard(exportApi.exportStatus());
+    if (!status) return;
+    if (!status.ready) {
+      message = status.hint ?? "请先在设置里选择导出文件夹";
+      return;
+    }
+    message = "";
+    exportName = "标注汇总";
+  }
+
+  async function runExport(e: SubmitEvent) {
+    e.preventDefault();
+    const name = exportName?.trim();
+    if (!name || exporting) return;
+    exporting = true;
+    const report = await guard(exportApi.exportSummary(name, { ...toQuery(filter, false, 0) }));
+    exporting = false;
+    if (!report) return;
+    exportName = null;
+    message = report.skipped.length ? `${summary(report)}：${report.skipped[0].reason}` : `已导出「${name}」：${report.annotations || 0} 条标注`;
+    if (!report.created && !report.updated && !report.unchanged && !report.skipped.length) message = "没有符合条件的标注可导出";
+  }
+
   async function saveFilter(name: string) {
     const id = await guard(api.saveCollection(0, name, toQuery(filter, false, 0)));
     if (id === undefined) return false;
@@ -202,8 +232,21 @@
       {#if !deleted && items.length}
         <button onclick={() => items.forEach((r) => selected.add(r.annotation.id))}>选中本页</button>
       {/if}
+      {#if !deleted && exportName === null}
+        <button onclick={() => void askExport()}>导出 Markdown</button>
+      {/if}
       {#if message}<span>{message}</span>{/if}
     </div>
+
+    {#if exportName !== null}
+      <form class="bar" onsubmit={runExport}>
+        <input bind:value={exportName} maxlength="40" aria-label="导出的文件名" use:focus />
+        <button class="primary" type="submit" disabled={!exportName.trim() || exporting}>
+          {exporting ? "正在导出…" : "导出当前筛选"}
+        </button>
+        <button type="button" onclick={() => (exportName = null)}>取消</button>
+      </form>
+    {/if}
 
     {#if selected.size}
       <div class="bar selection">

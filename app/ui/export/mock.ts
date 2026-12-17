@@ -18,6 +18,9 @@ export async function call(command: string, args: Record<string, unknown>): Prom
     folder = (args.path as string | null) || null;
     return status();
   }
+  if (command === "export_summary") {
+    return { created: 1, updated: 0, unchanged: 0, emptied: 0, annotations: 7, words: 0, collections: 0, skipped: [] } satisfies ExportReport;
+  }
   if (command === "export_obsidian") {
     const report: ExportReport = {
       created: 2,
