@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 pub(crate) const STAGING_DIR: &str = ".导入中";
-const TRASH_DIR: &str = "回收站";
+pub(crate) const TRASH_DIR: &str = "回收站";
 
 /// `stage` 的结果。
 #[derive(Debug)]
@@ -335,6 +335,11 @@ impl Library {
 
     /// 删除一期：文件夹移到 `回收站/`，标注、书签、生词保留。
     pub fn delete_issue(&mut self, issue_id: i64) -> Result<()> {
+        self.move_to_trash(issue_id).map(|_| ())
+    }
+
+    /// 同 `delete_issue`，返回文件夹在回收站里的新位置（原来就没有文件夹时是 None）。
+    pub(crate) fn move_to_trash(&mut self, issue_id: i64) -> Result<Option<PathBuf>> {
         let source = self.issue_dir(issue_id)?;
         let tx = self.conn.transaction()?;
         tx.execute(
@@ -350,14 +355,16 @@ impl Library {
             let target = paths::unused(&trash, &name);
             // 文件被占用时这里失败，事务回滚
             fs::rename(&source, &target)?;
+            crate::trash::write_stamp(&target, time::OffsetDateTime::now_utc());
             moved = Some(target);
         }
         if let Err(e) = tx.commit() {
             if let Some(target) = moved {
+                let _ = fs::remove_file(target.join(crate::trash::STAMP_FILE));
                 let _ = fs::rename(target, &source);
             }
             return Err(e.into());
         }
-        Ok(())
+        Ok(moved)
     }
 }

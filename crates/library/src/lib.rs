@@ -6,6 +6,7 @@ mod anchor;
 mod annotations;
 mod backup;
 mod collections;
+mod delete;
 mod html;
 mod import;
 mod marks;
@@ -14,10 +15,12 @@ mod paths;
 mod query;
 mod relayout;
 mod search;
+mod trash;
 mod vocab;
 
 pub use annotations::AnnotationFilter;
 pub use collections::Collection;
+pub use delete::{IssueFootprint, Removal, parse_time};
 pub use import::{Stage, Staging};
 pub use marks::{Bookmark, Flag, Progress, Tag};
 pub use overview::{
@@ -26,6 +29,7 @@ pub use overview::{
 pub use query::{ArticleEntry, ArticleRecord, IssueSummary, Toc, TocSection};
 pub use relayout::RelayoutReport;
 pub use search::{HitKind, SearchHit, SearchQuery};
+pub use trash::{TRASH_KEEP_DAYS, purge_trash};
 pub use vocab::{
     NewContext, VocabContext, VocabItem, VocabPage, VocabQuery, VocabSchedule, VocabWord,
 };
