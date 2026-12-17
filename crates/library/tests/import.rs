@@ -144,3 +144,47 @@ fn reopen_keeps_data() {
     assert_eq!(Library::open(&root).unwrap().issues().unwrap().len(), 1);
     assert!(Library::open("").is_err());
 }
+
+#[test]
+fn opening_again_keeps_an_import_in_progress_but_cleans_a_dead_one() {
+    let (dir, lib) = open();
+    let pdf = dir.path().join("in.pdf");
+    std::fs::write(&pdf, "content").unwrap();
+    let Stage::New(live) = lib.stage(&pdf).unwrap() else {
+        panic!()
+    };
+    // 另一个会话留下的：有会话标记，但没有人占着
+    let dead = lib.root().join(".导入中/已死的会话");
+    std::fs::create_dir_all(&dead).unwrap();
+    std::fs::write(dead.join(".会话"), "").unwrap();
+    std::fs::write(dead.join("原版.pdf"), "partial").unwrap();
+    // 来历不明的目录：不动
+    let stranger = lib.root().join(".导入中/不认识");
+    std::fs::create_dir_all(&stranger).unwrap();
+    std::fs::write(stranger.join("a.txt"), "x").unwrap();
+
+    let again = duibao_library::Library::open(lib.root()).unwrap();
+    assert!(live.pdf().exists(), "正在进行的导入被清掉了");
+    assert!(!dead.exists(), "已经结束的会话应当清理");
+    assert!(stranger.join("a.txt").exists());
+    drop(again);
+    drop(live);
+}
+
+#[test]
+fn a_staged_import_can_still_be_committed_after_a_second_open() {
+    let (dir, mut lib) = open();
+    let pdf = dir.path().join("in.pdf");
+    std::fs::write(&pdf, "content").unwrap();
+    let Stage::New(staging) = lib.stage(&pdf).unwrap() else {
+        panic!()
+    };
+    let _second = duibao_library::Library::open(lib.root()).unwrap();
+    let articles = [article("A1-x", "X", &["w"])];
+    let id = lib
+        .commit(staging, &manifest(DATE, &articles), &articles)
+        .unwrap();
+    let folder = lib.issue_dir(id).unwrap();
+    assert!(folder.join("原版.pdf").exists());
+    assert!(!folder.join(".会话").exists(), "会话标记不能留在期文件夹里");
+}

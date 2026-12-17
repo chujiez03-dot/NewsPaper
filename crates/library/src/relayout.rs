@@ -194,6 +194,27 @@ impl Library {
             o.paragraphs = self.paragraphs(o.id)?;
         }
 
+        // 先确认新结果是完整的，再动旧数据
+        if articles.is_empty() && !old.is_empty() {
+            return Err(Error::Invalid(
+                "重新识别的结果没有文章，已拒绝覆盖现有文章".into(),
+            ));
+        }
+        let given: HashSet<&str> = articles.iter().map(|a| a.slug.as_str()).collect();
+        if given.len() != articles.len() {
+            return Err(Error::Invalid("重新识别的结果里有重复的文章标识".into()));
+        }
+        if let Some(missing) = manifest
+            .sections
+            .iter()
+            .flat_map(|s| &s.article_slugs)
+            .find(|slug| !given.contains(slug.as_str()))
+        {
+            return Err(Error::Invalid(format!(
+                "重新识别的结果缺少清单里列出的文章：{missing}"
+            )));
+        }
+
         let pairs = pair(&old, articles);
         let names = html_names(articles);
         let html_paths: Vec<String> = names
@@ -292,7 +313,13 @@ impl Library {
         for (a, path) in articles.iter().zip(&html_paths) {
             fs::write(self.root.join(path), html::render(a))?;
         }
-        for o in old.iter().filter(|o| !html_paths.contains(&o.html_path)) {
+        // Windows 上文件名不分大小写：按统一写法比较，仍被新版本引用的文件不删
+        let same_file = |p: &str| p.replace('\\', "/").to_lowercase();
+        let referenced: HashSet<String> = html_paths.iter().map(|p| same_file(p)).collect();
+        for o in old
+            .iter()
+            .filter(|o| !referenced.contains(&same_file(&o.html_path)))
+        {
             let _ = fs::remove_file(self.root.join(&o.html_path));
         }
         fs::write(dir.join("本期.json"), serde_json::to_vec_pretty(manifest)?)?;

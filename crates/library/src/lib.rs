@@ -63,6 +63,13 @@ pub enum Error {
     NewerVersion(i64),
     #[error("数据不合法：{0}")]
     Invalid(String),
+    /// 操作失败，把文件夹移回原处也失败了：文件夹留在 `path`，没有被清理。
+    #[error("操作失败（{first}），且移回原处也失败（{second}）；文件夹留在 {path}")]
+    RollbackFailed {
+        first: String,
+        second: String,
+        path: String,
+    },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -92,8 +99,9 @@ impl Library {
         } else if version > i64::from(SCHEMA_VERSION) {
             return Err(Error::NewerVersion(version));
         }
+        trash::recover_pending(root, &conn);
         // 上次导入中途退出留下的临时文件
-        let _ = fs::remove_dir_all(root.join(import::STAGING_DIR));
+        import::clean_staging(root);
         Ok(Library {
             root: root.to_path_buf(),
             conn,
@@ -124,3 +132,9 @@ fn enum_str<T: Serialize>(value: T) -> Result<String> {
 fn enum_from<T: DeserializeOwned>(s: String) -> Result<T> {
     Ok(serde_json::from_value(serde_json::Value::String(s))?)
 }
+
+#[cfg(test)]
+extern crate self as duibao_library;
+
+#[cfg(test)]
+mod rollback_tests;

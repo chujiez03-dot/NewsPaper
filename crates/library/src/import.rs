@@ -10,7 +10,13 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+/// 文件改名；单独成类型，测试里用来模拟失败。
+pub(crate) type Rename<'a> = dyn Fn(&Path, &Path) -> std::io::Result<()> + 'a;
+
 pub(crate) const STAGING_DIR: &str = ".导入中";
+/// 每个导入会话的文件夹里都有这个文件，会话进行期间被独占打开；打开资料库时靠它
+/// 区分「还在进行」和「已经结束」。
+pub(crate) const SESSION_FILE: &str = ".会话";
 pub(crate) const TRASH_DIR: &str = "回收站";
 
 /// `stage` 的结果。
@@ -30,6 +36,10 @@ pub struct Staging {
     dir: PathBuf,
     hash: String,
     committed: bool,
+    /// 文件夹已经挪走：旧路径不再归这次导入，丢弃时不能去删它
+    released: bool,
+    /// 会话标记文件的独占句柄；提交或丢弃前先放掉
+    lock: Option<File>,
 }
 
 impl Staging {
@@ -46,8 +56,39 @@ impl Staging {
 
 impl Drop for Staging {
     fn drop(&mut self) {
-        if !self.committed {
+        self.lock = None;
+        if !self.committed && !self.released {
             let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+}
+
+/// 创建会话标记并独占打开（Windows 上别人删不掉它）。
+fn open_session(dir: &Path) -> Result<File> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 0);
+    Ok(options.open(dir.join(SESSION_FILE))?)
+}
+
+/// 清理上次留下的、已经结束的导入会话；还在进行的和来历不明的文件夹不动。
+pub(crate) fn clean_staging(root: &Path) {
+    let Ok(entries) = fs::read_dir(root.join(STAGING_DIR)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        let marker = dir.join(SESSION_FILE);
+        if !marker.exists() {
+            eprintln!("导入暂存区里有来历不明的文件夹，已保留：{}", dir.display());
+            continue;
+        }
+        // 还在进行的会话占着标记文件，删不掉
+        if fs::remove_file(&marker).is_ok() {
+            if let Err(e) = fs::remove_dir_all(&dir) {
+                eprintln!("清理导入暂存失败：{}（{e}）", dir.display());
+            }
         }
     }
 }
@@ -240,7 +281,10 @@ impl Library {
             dir,
             hash: String::new(),
             committed: false,
+            released: false,
+            lock: None,
         };
+        staging.lock = Some(open_session(&staging.dir)?);
         staging.hash = copy_and_hash(pdf, &staging.pdf())?;
         Ok(match issue_by_hash(&self.conn, &staging.hash)? {
             Some(issue_id) => Stage::Duplicate { issue_id },
@@ -251,9 +295,19 @@ impl Library {
     /// 写文章 HTML、本期.json，把文件夹挪到最终位置并写数据库。返回期 ID。
     pub fn commit(
         &mut self,
+        staging: Staging,
+        manifest: &IssueManifest,
+        articles: &[Article],
+    ) -> Result<i64> {
+        self.commit_with(staging, manifest, articles, &|a, b| fs::rename(a, b))
+    }
+
+    pub(crate) fn commit_with(
+        &mut self,
         mut staging: Staging,
         manifest: &IssueManifest,
         articles: &[Article],
+        rename: &Rename<'_>,
     ) -> Result<i64> {
         if let Some(id) = issue_by_hash(&self.conn, &staging.hash)? {
             return Ok(id);
@@ -272,6 +326,9 @@ impl Library {
                 date: manifest.date.clone(),
             });
         }
+        // 会话标记不进入期文件夹
+        staging.lock = None;
+        let _ = fs::remove_file(staging.dir.join(SESSION_FILE));
         let (target, folder) = paths::issue_folder(&self.root, &manifest.date, &manifest.paper)?;
 
         let names = html_names(articles);
@@ -316,10 +373,20 @@ impl Library {
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::rename(&staging.dir, &target)?;
+        rename(&staging.dir, &target)?;
+        staging.released = true;
         if let Err(e) = tx.commit() {
-            let _ = fs::rename(&target, &staging.dir);
-            return Err(e.into());
+            return Err(match rename(&target, &staging.dir) {
+                Ok(()) => {
+                    staging.released = false;
+                    e.into()
+                }
+                Err(back) => Error::RollbackFailed {
+                    first: e.to_string(),
+                    second: back.to_string(),
+                    path: target.display().to_string(),
+                },
+            });
         }
         staging.committed = true;
 
@@ -340,30 +407,75 @@ impl Library {
 
     /// 同 `delete_issue`，返回文件夹在回收站里的新位置（原来就没有文件夹时是 None）。
     pub(crate) fn move_to_trash(&mut self, issue_id: i64) -> Result<Option<PathBuf>> {
+        self.move_to_trash_with(issue_id, &|a, b| fs::rename(a, b))
+    }
+
+    pub(crate) fn move_to_trash_with(
+        &mut self,
+        issue_id: i64,
+        rename: &Rename<'_>,
+    ) -> Result<Option<PathBuf>> {
         let source = self.issue_dir(issue_id)?;
+        let folder: String =
+            self.conn
+                .query_row("SELECT folder FROM issues WHERE id = ?1", [issue_id], |r| {
+                    r.get(0)
+                })?;
         let tx = self.conn.transaction()?;
         tx.execute(
             "DELETE FROM articles_fts WHERE rowid IN (SELECT id FROM articles WHERE issue_id = ?1)",
             [issue_id],
         )?;
         tx.execute("DELETE FROM issues WHERE id = ?1", [issue_id])?;
+        // 只有确认「目录不存在」才算原件缺失；权限、设备等错误不能当作已删除
+        let present = match fs::metadata(&source) {
+            Ok(_) => true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e) => return Err(e.into()),
+        };
+        let deleted_at = time::OffsetDateTime::now_utc().unix_timestamp();
         let mut moved = None;
-        if source.exists() {
+        if present {
             let trash = self.root.join(TRASH_DIR);
             fs::create_dir_all(&trash)?;
             let name = source.file_name().unwrap_or_default().to_string_lossy();
             let target = paths::unused(&trash, &name);
+            // 数据库提交确认之前，文件夹里放「待确认」标记（记着原位置）：回收站不会清理它，
+            // 重启时据此核对数据库，该移回就移回。
+            crate::trash::write_pending(&source, &folder, deleted_at)?;
             // 文件被占用时这里失败，事务回滚
-            fs::rename(&source, &target)?;
-            crate::trash::write_stamp(&target, time::OffsetDateTime::now_utc());
+            if let Err(e) = rename(&source, &target) {
+                crate::trash::clear_pending(&source);
+                return Err(e.into());
+            }
             moved = Some(target);
         }
         if let Err(e) = tx.commit() {
             if let Some(target) = moved {
-                let _ = fs::remove_file(target.join(crate::trash::STAMP_FILE));
-                let _ = fs::rename(target, &source);
+                return Err(match rename(&target, &source) {
+                    Ok(()) => {
+                        crate::trash::clear_pending(&source);
+                        e.into()
+                    }
+                    // 标记留着：这个文件夹不会被清理，书架上这一期也还在
+                    Err(back) => Error::RollbackFailed {
+                        first: e.to_string(),
+                        second: back.to_string(),
+                        path: target.display().to_string(),
+                    },
+                });
             }
             return Err(e.into());
+        }
+        if let Some(target) = &moved {
+            // 先确认新时间生效，再去掉待确认标记；写不成就留着标记，重启后继续
+            match crate::trash::write_stamp(target, deleted_at) {
+                Ok(()) => crate::trash::clear_pending(target),
+                Err(e) => eprintln!(
+                    "回收站：写时间记录失败，保留待确认标记 {}（{e}）",
+                    target.display()
+                ),
+            }
         }
         Ok(moved)
     }

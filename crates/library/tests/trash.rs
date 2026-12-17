@@ -65,27 +65,36 @@ fn purge_leaves_staging_issues_and_database_alone() {
 }
 
 #[test]
-fn folder_without_stamp_starts_counting_now() {
+fn folder_without_our_stamp_is_never_touched() {
     let (_dir, lib) = open();
     let orphan = lib.root().join("回收站/手工放入");
     fs::create_dir_all(&orphan).unwrap();
     fs::write(orphan.join("a.txt"), "x").unwrap();
+    // 内容不是时间的标记文件，也不算我们的标记
+    let odd = lib.root().join("回收站/乱写的标记");
+    fs::create_dir_all(&odd).unwrap();
+    fs::write(odd.join(".删除于"), "不是数字").unwrap();
 
     let now = OffsetDateTime::now_utc();
-    assert_eq!(purge_trash(lib.root(), now).unwrap(), 0);
-    assert!(orphan.join(".删除于").exists());
-    assert_eq!(
-        purge_trash(lib.root(), now + Duration::days(TRASH_KEEP_DAYS - 1)).unwrap(),
-        0
-    );
-    assert_eq!(
-        purge_trash(lib.root(), now + Duration::days(TRASH_KEEP_DAYS + 1)).unwrap(),
-        1
-    );
+    for days in [0, TRASH_KEEP_DAYS + 1, 5 * TRASH_KEEP_DAYS] {
+        assert_eq!(
+            purge_trash(lib.root(), now + Duration::days(days)).unwrap(),
+            0
+        );
+        assert!(
+            orphan.join("a.txt").exists(),
+            "第 {days} 天后手工放入的目录没了"
+        );
+        assert!(odd.exists());
+    }
+    assert!(!orphan.join(".删除于").exists(), "不能给未知目录写标记");
 }
 
 #[test]
 fn missing_trash_folder_is_fine() {
     let (_dir, lib) = open();
-    assert_eq!(purge_trash(lib.root(), OffsetDateTime::now_utc()).unwrap(), 0);
+    assert_eq!(
+        purge_trash(lib.root(), OffsetDateTime::now_utc()).unwrap(),
+        0
+    );
 }
