@@ -391,7 +391,7 @@ pub(crate) fn layout(
             }
         }
     }
-    // 和本版短讯标题同一字体字号的短标题（如 "Sample Column"）也算标题
+    // 和本版短讯标题同一字体字号的短标题（如固定栏目的短标题）也算标题
     let styles: Vec<(String, f32)> = heads
         .iter()
         .filter(|h| h.title[0].size < 15.5)

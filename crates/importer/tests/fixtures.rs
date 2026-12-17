@@ -20,6 +20,12 @@ fn setup(date: &str) -> Option<(Importer, PathBuf, PathBuf)> {
     Some((Importer::new(&dll).unwrap(), pdf, out))
 }
 
+/// 读仓库根目录下的本地文件；不存在返回 None。
+fn root_file(rel: &str) -> Option<String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    std::fs::read_to_string(root.join(rel)).ok()
+}
+
 fn labels(result: &ImportResult, kind: PageKind) -> Vec<&str> {
     let of_kind = result.pages.iter().filter(|p| p.kind == kind);
     of_kind.map(|p| p.label.as_str()).collect()
@@ -89,7 +95,13 @@ fn weekday_issue() {
     // A5 的文字层是乱码：有英文识别语言时走 OCR
     let ad = &result.pages[4];
     match ad.text_source {
-        TextSource::Ocr => assert!(text(ad).contains("SAMPLECO")),
+        TextSource::Ocr => {
+            // 期望的广告主名称是样张内容，不进仓库：放在本地 fixtures/private/ 里，没有就不查
+            let want = root_file("fixtures/private/ocr_ad_20261216.txt");
+            if let Some(want) = want {
+                assert!(text(ad).contains(want.trim()), "OCR 没认出广告主");
+            }
+        }
         other => assert_eq!(other, TextSource::None),
     }
 

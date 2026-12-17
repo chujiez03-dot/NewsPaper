@@ -89,7 +89,7 @@ impl Dict {
     }
 }
 
-/// "By Pat Example AND ..." → 人名列表。
+/// "By PAT EXAMPLE AND ..." → 人名列表。
 pub(crate) fn authors(byline: &str) -> Vec<String> {
     let t = byline.trim();
     let rest = match t.get(..3) {
@@ -175,9 +175,9 @@ mod tests {
     #[test]
     fn byline_names() {
         assert_eq!(
-            authors("BY Pat Example AND Lee-Ann Sample"),
+            authors("BY PAT EXAMPLE AND LEE-ANN SAMPLE"),
             ["Pat Example", "Lee-Ann Sample"]
         );
-        assert_eq!(authors("By Sam O’McCabe"), ["Sam O’McCabe"]);
+        assert_eq!(authors("By SAM O’MCCABE"), ["Sam O’McCabe"]);
     }
 }
