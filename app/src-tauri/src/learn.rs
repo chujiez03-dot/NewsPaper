@@ -2,7 +2,7 @@
 
 use crate::AppState;
 use crate::commands::{library, text};
-use duibao_learn::{Dictionary, Grade, Lookup};
+use duibao_learn::{Dictionary, Grade, Lookup, RuleSplitter, Segment};
 use duibao_library::{
     Library, NewContext, VocabContext, VocabItem, VocabPage, VocabQuery, VocabSchedule, VocabWord,
 };
@@ -145,9 +145,32 @@ pub(crate) async fn review_word(
     review(&mut *library(&state)?, id, grade)
 }
 
+/// 选中的片段最长这么多字（码点）；拆句只看这段文字，不联网、不读别的。
+const SPLIT_MAX: usize = 1500;
+
+/// 规则版拆句。每个句子一组，各段拼起来等于原文。
+#[tauri::command]
+pub(crate) async fn split_text(text: String) -> CmdResult<Vec<Vec<Segment>>> {
+    if text.chars().count() > SPLIT_MAX {
+        return Err(format!("选得太长了，请选 {SPLIT_MAX} 字以内的片段"));
+    }
+    Ok(duibao_learn::split_text(&RuleSplitter, &text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_reaches_the_interface() {
+        let text = "The ferry company, which has operated the harbor route for forty years, said it would add two morning sailings.";
+        let sent = tauri::async_runtime::block_on(split_text(text.into())).unwrap();
+        let json = serde_json::to_value(&sent).unwrap();
+        assert_eq!(json[0][1]["kind"], "clause");
+        assert_eq!(json[0][1]["level"], 1);
+        let long = "a".repeat(SPLIT_MAX + 1);
+        assert!(tauri::async_runtime::block_on(split_text(long)).is_err());
+    }
 
     /// 按界面发来的 JSON 构造，盯住字段名和评分。
     #[test]

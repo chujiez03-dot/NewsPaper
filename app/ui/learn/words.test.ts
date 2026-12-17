@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { brief, dueText, singleWord } from "./words.ts";
+import { brief, canSplit, dueText, singleWord } from "./words.ts";
 
 test("single word selection", () => {
   assert.deepEqual(singleWord("tide", 4), { word: "tide", offset: 4 });
@@ -9,6 +9,12 @@ test("single word selection", () => {
   assert.equal(singleWord("two words", 0), null);
   assert.equal(singleWord("1,000", 0), null);
   assert.equal(singleWord("", 0), null);
+});
+
+test("split offer", () => {
+  assert.equal(canSplit("The tide rose early and the boats waited by the pier."), true);
+  assert.equal(canSplit("The tide rose early."), false);
+  assert.equal(canSplit("word ".repeat(400)), false);
 });
 
 test("brief and due text", () => {

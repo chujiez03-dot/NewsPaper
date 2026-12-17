@@ -150,6 +150,7 @@ pub fn run() {
             learn::vocab_contexts,
             learn::due_words,
             learn::review_word,
+            learn::split_text,
         ])
         .run(tauri::generate_context!())
         .expect("启动读报失败");

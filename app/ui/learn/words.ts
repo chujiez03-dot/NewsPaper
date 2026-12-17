@@ -21,6 +21,17 @@ export const FREQUENCY: Record<Frequency, string> = {
 /** 查过 3 次以上建议加入生词本 */
 export const SUGGEST_AFTER = 3;
 
+/** 选中的文字够长、值得拆句：至少 8 个词 */
+export const canSplit = (quote: string): boolean =>
+  quote.split(/\s+/).filter((w) => /[A-Za-z]/.test(w)).length >= 8 && quote.length <= 1500;
+
+export const KIND_LABEL = {
+  main: "主句",
+  coordinate: "并列",
+  clause: "从句",
+  aside: "插入",
+} as const;
+
 /** 释义太长时只取前几行 */
 export function brief(translation: string, lines = 3): string {
   return translation.split("\n").slice(0, lines).join("\n");

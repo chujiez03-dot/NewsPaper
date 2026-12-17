@@ -2,7 +2,7 @@
 
 import { call as reader } from "../reader/mock.ts";
 import type { ArticleView } from "../reader/types.ts";
-import type { Entry, LookupView, VocabContext, VocabItem, VocabWord } from "./types.ts";
+import type { Entry, Segment, LookupView, VocabContext, VocabItem, VocabWord } from "./types.ts";
 
 const entry = (word: string, translation: string, frequency: Entry["frequency"], collins = 0): Entry => ({
   word,
@@ -57,8 +57,21 @@ function sentence(text: string, offset: number): string {
 
 const item = (w: VocabWord): VocabItem => ({ word: w, context: contexts.get(w.id)?.[0] ?? null });
 
+/** 假的拆句：只认 which / but / once / 分号，只为看界面；真实规则在 crates/learn */
+function fakeSplit(text: string): Segment[] {
+  const parts = text.split(/(?<=,|;)(?= (?:which|but)\b)|(?<=;)|(?= once )/);
+  if (parts.length < 2) return [{ text, level: 0, kind: "main" }];
+  return parts.map((t, i) => ({
+    text: t,
+    level: /^ ?(which|once)\b/.test(t) ? 1 : 0,
+    kind: i === 0 ? "main" : /^ ?(which|once)\b/.test(t) ? "clause" : "coordinate",
+  }));
+}
+
 export async function call(command: string, args: Record<string, unknown>): Promise<unknown> {
   switch (command) {
+    case "split_text":
+      return [fakeSplit(args.text as string)];
     case "lookup_word": {
       const raw = (args.word as string).toLowerCase();
       const lemma = FORMS[raw] ?? raw;

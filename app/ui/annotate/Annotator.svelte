@@ -30,7 +30,8 @@
   } from "./range.ts";
   import Toolbar from "./Toolbar.svelte";
   import WordCard from "../learn/WordCard.svelte";
-  import { singleWord } from "../learn/words.ts";
+  import SplitCard from "../learn/SplitCard.svelte";
+  import { canSplit, singleWord } from "../learn/words.ts";
   import { isMark, type Annotation, type Color, type Mark, type Note, type RangeTarget } from "./types.ts";
 
   let {
@@ -72,7 +73,16 @@
   let menu = $state.raw<{ ids: string[]; anchor: Anchor } | null>(null);
   /** 查词卡（M6） */
   let card = $state.raw<{ word: string; offset: number; pid: string; anchor: Anchor } | null>(null);
+  /** 拆句卡片（M6）：只用选中的这段文字 */
+  let splitting = $state.raw<{ text: string; anchor: Anchor } | null>(null);
   const toolWord = $derived(tool ? singleWord(tool.target.quote, tool.target.start.offset) : null);
+
+  function startSplit() {
+    if (!tool || !canSplit(tool.target.quote)) return;
+    splitting = { text: tool.target.quote.replace(/\s+/g, " ").trim(), anchor: tool.anchor };
+    tool = null;
+    window.getSelection()?.removeAllRanges();
+  }
 
   function lookup() {
     if (!tool || !toolWord) return;
@@ -441,6 +451,7 @@
     tool = null;
     menu = null;
     card = null;
+    splitting = null;
   }
   function onpointerup(e: PointerEvent) {
     pressing = false;
@@ -558,6 +569,7 @@
     note={() => void noteSelection()}
     pen={startPen}
     lookup={toolWord ? lookup : null}
+    split={canSplit(tool.target.quote) ? startSplit : null}
   />
 {/if}
 
@@ -569,6 +581,12 @@
       anchor={card.anchor}
       close={() => (card = null)}
     />
+  {/key}
+{/if}
+
+{#if splitting}
+  {#key splitting}
+    <SplitCard text={splitting.text} anchor={splitting.anchor} close={() => (splitting = null)} />
   {/key}
 {/if}
 

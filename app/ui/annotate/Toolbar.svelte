@@ -12,6 +12,7 @@
     note,
     pen,
     lookup = null,
+    split = null,
   }: {
     colors: Color[];
     anchor: Anchor;
@@ -21,6 +22,8 @@
     pen: () => void;
     /** 选中的是单个英文词时才有 */
     lookup?: (() => void) | null;
+    /** 选中的文字够长时才有 */
+    split?: (() => void) | null;
   } = $props();
 </script>
 
@@ -43,6 +46,7 @@
   <button onclick={note}>写笔记</button>
   <button onclick={pen}>荧光笔</button>
   {#if lookup}<button onclick={lookup}>查词</button>{/if}
+  {#if split}<button onclick={split}>拆句</button>{/if}
   <button onclick={copy}>复制</button>
 </div>
 

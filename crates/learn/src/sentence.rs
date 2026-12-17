@@ -60,3 +60,23 @@ pub fn sentence_at(text: &str, offset: usize) -> String {
     }
     chars[start..].iter().collect::<String>().trim().to_string()
 }
+
+/// 把一段文字分成句子；各句拼起来等于原文（句间空白留在后一句开头）。
+pub fn sentences(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let (mut start, mut i) = (0, 0);
+    while i < chars.len() {
+        if let Some(end) = ends_here(&chars, i) {
+            out.push(chars[start..end].iter().collect());
+            start = end;
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+    if start < chars.len() {
+        out.push(chars[start..].iter().collect());
+    }
+    out
+}

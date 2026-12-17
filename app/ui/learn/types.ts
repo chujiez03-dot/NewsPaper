@@ -71,3 +71,12 @@ export interface NewWord {
 }
 
 export type Grade = "again" | "hard" | "good";
+
+export type SegmentKind = "main" | "coordinate" | "clause" | "aside";
+
+/** 拆句的一段；各段的 text 拼起来等于原文 */
+export interface Segment {
+  text: string;
+  level: 0 | 1;
+  kind: SegmentKind;
+}

@@ -3,6 +3,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type {
   Grade,
+  Segment,
   LookupView,
   NewWord,
   VocabContext,
@@ -25,4 +26,5 @@ export const vocabPage = (keyword: string, offset: number, limit: number) =>
   call<VocabPage>("vocab_page", { query: { keyword, offset, limit } });
 export const vocabContexts = (id: number) => call<VocabContext[]>("vocab_contexts", { id });
 export const dueWords = (limit: number) => call<VocabItem[]>("due_words", { limit });
+export const splitText = (text: string) => call<Segment[][]>("split_text", { text });
 export const reviewWord = (id: number, grade: Grade) => call<void>("review_word", { id, grade });
