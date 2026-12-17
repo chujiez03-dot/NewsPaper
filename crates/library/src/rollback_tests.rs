@@ -164,3 +164,51 @@ fn an_unreadable_marker_is_an_error_not_an_absence() {
     assert!(!exists, "前提：exists() 把权限错误当成不存在");
     assert!(seen.is_err(), "权限错误必须上报，不能当作没有标记");
 }
+
+/// 09：第一次移动成功后，旧的暂存路径不再归这次导入。移回失败时，别人在那里
+/// 新建的目录不能被析构函数删掉。
+#[test]
+fn a_failed_move_back_does_not_delete_whatever_reused_the_staging_path() {
+    let (dir, mut lib) = open();
+    let pdf = dir.path().join("in.pdf");
+    fs::write(&pdf, "x").unwrap();
+    let crate::Stage::New(staging) = lib.stage(&pdf).unwrap() else {
+        panic!()
+    };
+    let articles = [article("A1-x", "X", &["w"])];
+    Connection::open(lib.root().join("library.db"))
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE trap (r INTEGER REFERENCES issues(id) DEFERRABLE INITIALLY DEFERRED);
+             CREATE TRIGGER boom AFTER INSERT ON issues BEGIN INSERT INTO trap VALUES (-1); END;",
+        )
+        .unwrap();
+    let reused = std::cell::RefCell::new(None);
+    let calls = std::cell::Cell::new(0);
+    let flaky = |a: &Path, b: &Path| {
+        calls.set(calls.get() + 1);
+        if calls.get() == 1 {
+            return fs::rename(a, b);
+        }
+        // 移回时，原暂存路径已经被别人占用
+        fs::create_dir_all(b)?;
+        fs::write(b.join("别人的文件.txt"), "重要")?;
+        *reused.borrow_mut() = Some(b.to_path_buf());
+        Err(io::Error::other("拒绝移动"))
+    };
+    let err = lib
+        .commit_with(staging, &manifest(DATE, &articles), &articles, &flaky)
+        .unwrap_err();
+    let Error::RollbackFailed { path, .. } = err else {
+        panic!("{err:?}")
+    };
+    let reused = reused.borrow().clone().unwrap();
+    assert!(
+        reused.join("别人的文件.txt").exists(),
+        "复用暂存路径的目录被删了"
+    );
+    assert!(
+        Path::new(&path).join("原版.pdf").exists(),
+        "最终位置的原件应保留"
+    );
+}

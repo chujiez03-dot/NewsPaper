@@ -36,6 +36,8 @@ pub struct Staging {
     dir: PathBuf,
     hash: String,
     committed: bool,
+    /// 文件夹已经挪走：旧路径不再归这次导入，丢弃时不能去删它
+    released: bool,
     /// 会话标记文件的独占句柄；提交或丢弃前先放掉
     lock: Option<File>,
 }
@@ -55,7 +57,7 @@ impl Staging {
 impl Drop for Staging {
     fn drop(&mut self) {
         self.lock = None;
-        if !self.committed {
+        if !self.committed && !self.released {
             let _ = fs::remove_dir_all(&self.dir);
         }
     }
@@ -279,6 +281,7 @@ impl Library {
             dir,
             hash: String::new(),
             committed: false,
+            released: false,
             lock: None,
         };
         staging.lock = Some(open_session(&staging.dir)?);
@@ -371,9 +374,13 @@ impl Library {
             fs::create_dir_all(parent)?;
         }
         rename(&staging.dir, &target)?;
+        staging.released = true;
         if let Err(e) = tx.commit() {
             return Err(match rename(&target, &staging.dir) {
-                Ok(()) => e.into(),
+                Ok(()) => {
+                    staging.released = false;
+                    e.into()
+                }
                 Err(back) => Error::RollbackFailed {
                     first: e.to_string(),
                     second: back.to_string(),
